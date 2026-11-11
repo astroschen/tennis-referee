@@ -1,0 +1,18 @@
+{
+  "name": "网球裁判记分",
+  "short_name": "网球记分",
+  "description": "裁判用网球计分工具，支持单打双打、多赛制、逐分统计与数据导出",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1c1c1a",
+  "theme_color": "#1c1c1a",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

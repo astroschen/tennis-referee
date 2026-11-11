@@ -1,0 +1,28 @@
+{
+  "name": "tennis-referee",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "test:engine": "node scripts/engine-test.mjs",
+    "test:e2e": "node scripts/e2e-check.mjs",
+    "test:doubles": "node scripts/doubles-check.mjs",
+    "test:compat": "node scripts/compat-check.mjs",
+    "test": "npm run typecheck && npm run test:engine && npm run test:e2e && npm run test:doubles && npm run test:compat"
+  },
+  "dependencies": {
+    "pinia": "^2.2.4",
+    "vue": "^3.5.12"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.1.4",
+    "puppeteer-core": "^25.17.0",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.8",
+    "vue-tsc": "^2.1.10"
+  }
+}

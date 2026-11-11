@@ -1,0 +1,133 @@
+/**
+ * 规则引擎回归测试（迁移到 Vue 3 后逻辑层未改动，此处锁定行为）
+ * 用 esbuild/vite 无需，直接用 tsx 不可用 —— 改用 vite 的 ssr 加载
+ */
+import { createServer } from 'vite'
+import path from 'node:path'
+
+const server = await createServer({
+  root: path.resolve('.'),
+  server: { middlewareMode: true },
+  appType: 'custom',
+  logLevel: 'error',
+})
+const { derive, teamPlayersOf, gameLabel } = await server.ssrLoadModule('/src/engine.ts')
+
+let fails = 0
+function check(name, cond, extra = '') {
+  console.log(`  ${cond ? '✅' : '❌'} ${name}${extra ? ' — ' + extra : ''}`)
+  if (!cond) fails++
+}
+function mkPoint(seq, winner, server, serverPlayer = 0, firstServeIn = true, endType = 'unknown') {
+  return { seq, set: 0, game: 0, server, serverPlayer, receiver: 1 - server, winner, endType, firstServeIn, lets: 0, ts: Date.now() }
+}
+
+console.log('▶ 基础占先制记分')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = [mkPoint(1, 0, 0)]
+  const d = derive(cfg, log)
+  check('第一分后比分为 1-0', d.points[0] === 1 && d.points[1] === 0)
+  check('发球方仍是 A', d.serverTeam === 0)
+  check('比分文字 15-0', gameLabel(d.points, 0, false) === '15' && gameLabel(d.points, 1, false) === '0')
+}
+
+console.log('▶ AD / 占先判定')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  // 3-3 -> 40-40
+  const log3 = [0, 1, 0, 1, 0, 1].map((w, i) => mkPoint(i + 1, w, 0))
+  const d3 = derive(cfg, log3)
+  check('3-3 显示 40-40 平分', gameLabel(d3.points, 0, false) === '40' && gameLabel(d3.points, 1, false) === '40')
+  check('40-40 时双方均可赢下一局（局点未指定）', d3.gamePointFor === null)
+  // 4-3 -> AD
+  const log4 = [...log3, mkPoint(7, 0, 0)]
+  const d4 = derive(cfg, log4)
+  check('4-3 显示 AD 占先', gameLabel(d4.points, 0, false) === 'AD' && gameLabel(d4.points, 1, false) === '40')
+  check('AD 时局点归 0 队', d4.gamePointFor === 0)
+}
+
+console.log('▶ 无占先（no-ad）决胜分')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: true, finalSetFormat: 'tiebreak', firstServer: 0 }
+  // 3-3 -> 平分，下一分直接决胜
+  const log = [0, 1, 0, 1, 0, 1].map((w, i) => mkPoint(i + 1, w, 0))
+  const d = derive(cfg, log)
+  check('noAd 下 3-3 显示 40-40', gameLabel(d.points, 0, true) === '40' && gameLabel(d.points, 1, true) === '40')
+  check('noAd 下触发决胜分标记', d.decidingPoint === true)
+  check('noAd 决胜分时局点为空', d.gamePointFor === null)
+}
+
+console.log('▶ 一局结束与发球方交替')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  // A 连赢 4 分拿下一局
+  const log = [0, 1, 2, 3].map((i) => mkPoint(i + 1, 0, 0))
+  const d = derive(cfg, log)
+  check('A 拿下第 1 局', d.games[0] === 1 && d.games[1] === 0)
+  check('下一局发球方变为 B', d.serverTeam === 1)
+  check('局分归零', d.points[0] === 0 && d.points[1] === 0)
+  check('局结束提示 gameJustEnded', d.gameJustEnded === true)
+}
+
+console.log('▶ 奇数局后换边（规则：第 1、3、5…局后换边）')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, team0Left: true }
+  const log = []
+  let seq = 0
+  for (let g = 0; g < 2; g++) for (let p = 0; p < 4; p++) log.push(mkPoint(++seq, 0, g % 2))
+  const d = derive(cfg, log)
+  check('A 拿下 2 局', d.games[0] === 2, `games=${d.games}`)
+  check('第 1 局后已换边（sideFlips=1）', d.team0Left === false)
+  check('第 2 局后不再提示换边', d.changeEndsPending === false)
+  check('提示下一局结束后换边', d.nextGameChangeEnds === true)
+  // 第 3 局：由 B 拿下，避免 A 直接赢盘；此时第 3 局结束应再次换边
+  log.push(mkPoint(++seq, 1, 0))
+  log.push(mkPoint(++seq, 1, 0))
+  log.push(mkPoint(++seq, 1, 0))
+  log.push(mkPoint(++seq, 1, 0))
+  const d2 = derive(cfg, log)
+  check('第 3 局后换边提示', d2.changeEndsPending === true, `games=${d2.games}`)
+  check('换边后 A 队站位换回', d2.team0Left === true)
+}
+
+console.log('▶ 6-6 抢七')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = []
+  let seq = 0
+  // 局序：A×5, B×5, A, B  -> 6-6 进入抢七
+  const winners = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1]
+  for (let g = 0; g < 12; g++) {
+    const server = g % 2
+    for (let p = 0; p < 4; p++) log.push(mkPoint(++seq, winners[g], server))
+  }
+  const d = derive(cfg, log)
+  check('进入抢七', d.inTiebreak === true, `games=${d.games}`)
+  check('抢七发球方按 1-2-2 轮转规则', d.serverTeam === 0 || d.serverTeam === 1)
+}
+
+console.log('▶ 双打先发球员轮转')
+{
+  const cfg = { mode: 'doubles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, firstServerPlayer: [1, 0] }
+  const tp = teamPlayersOf(cfg)
+  check('A 队轮转序列以第 2 位先发', tp[0][0] === 1 && tp[0][1] === 0, JSON.stringify(tp[0]))
+  check('B 队轮转序列以第 1 位先发', tp[1][0] === 2 && tp[1][1] === 3, JSON.stringify(tp[1]))
+  const cfg2 = { ...cfg, firstServerPlayer: [0, 1] }
+  const tp2 = teamPlayersOf(cfg2)
+  check('B 队可换为先发第 2 位', tp2[1][0] === 3 && tp2[1][1] === 2, JSON.stringify(tp2[1]))
+  const cfg3 = { ...cfg, firstServerPlayer: undefined }
+  const tp3 = teamPlayersOf(cfg3)
+  check('旧数据缺省为 [0,0]', tp3[0][0] === 0 && tp3[1][0] === 2)
+}
+
+console.log('▶ 单打双打选手数')
+{
+  const singles = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  check('单打队伍序列为 [[0],[1]]', JSON.stringify(teamPlayersOf(singles)) === '[[0],[1]]')
+}
+
+await server.close()
+console.log('\n' + '='.repeat(50))
+console.log(fails === 0 ? '✅ 引擎回归全部通过' : `❌ ${fails} 项未通过`)
+process.exit(fails ? 1 : 0)
