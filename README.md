@@ -1,14 +1,18 @@
 # 网球裁判记分
 
-> 面向裁判/教练的纯前端网球计分工具。实时记分、状态提示、逐分技术统计，数据可导出为 JSON 自行留存。
+> 面向裁判 / 教练的纯前端网球计分工具。实时记分、状态提示、逐分技术统计，数据可导出为 JSON 自行留存。
 > 无后端、无账号、无数据上传，所有信息只存在你自己的浏览器里。
 
-![技术栈](https://img.shields.io/badge/Vue-3.5-42b883) ![构建](https://img.shields.io/badge/Vite-5.4-646cff) ![类型](https://img.shields.io/badge/TypeScript-5.5-3178c6) ![测试](https://img.shields.io/badge/tests-5%20suites-passing-7ac97a)
+[![在线体验](https://img.shields.io/badge/在线体验-astroschen.github.io-2ea44f)](https://astroschen.github.io/tennis-referee/) ![技术栈](https://img.shields.io/badge/Vue-3.5-42b883) ![构建](https://img.shields.io/badge/Vite-5.4-646cff) ![类型](https://img.shields.io/badge/TypeScript-5.5-3178c6) ![测试](https://img.shields.io/badge/tests-5%20suites-passing-7ac97a)
+
+![网球裁判记分：手机就是一块专业记分牌](./docs/images/hero.jpg)
 
 ---
 
 ## 目录
 
+- [功能亮点](#功能亮点)
+- [界面一览](#界面一览)
 - [它解决什么问题](#它解决什么问题)
 - [功能一览](#功能一览)
 - [快速开始](#快速开始)
@@ -21,6 +25,33 @@
 - [部署](#部署)
 - [常见问题](#常见问题)
 - [浏览器支持](#浏览器支持)
+
+---
+
+## 功能亮点
+
+| 记分 | 统计 |
+| --- | --- |
+| ![记分：比分、发球、换边一眼看清](./docs/images/feature-scoring.jpg) | ![统计：每一分都有记录，赛完自动出数据](./docs/images/feature-stats.jpg) |
+| **比分、发球、换边一眼看清**<br>局点、盘点、赛点、破发点、换边，状态栏实时提醒；俯视球场图标出发球区，换边后站位自动交换 | **每一分都有记录，赛完自动出数据**<br>14 项技术统计自动聚合；逐分历史带比分，点一下就能改标记 |
+
+| 数据 | 现在就能用 |
+| --- | --- |
+| ![数据：没网也能用，数据只在你手里](./docs/images/feature-data.jpg) | **在线体验**：<https://astroschen.github.io/tennis-referee/><br><br>手机、平板、电脑浏览器打开即用，不用安装；可以「添加到主屏幕」，没网也能记分。<br><br>单打 / 双打 · 1 盘 / 3 盘 / 5 盘 · 抢七 / 超级抢十 / 长盘 · 占先 / 无占先 |
+
+---
+
+## 界面一览
+
+| 记分（深色） | 记分（浅色） | 双打 | 整场统计 |
+| --- | --- | --- | --- |
+| ![记分页深色主题](./docs/images/screens/scoring-dark.jpg) | ![记分页浅色主题](./docs/images/screens/scoring-light.jpg) | ![双打记分](./docs/images/screens/doubles.jpg) | ![整场统计](./docs/images/screens/stats.jpg) |
+| 逐分历史 | 赛前设置 | 设置与头像 | 导出 / 导入 / 存档 |
+| ![逐分历史](./docs/images/screens/history.jpg) | ![赛前设置向导](./docs/images/screens/setup.jpg) | ![设置与选手头像](./docs/images/screens/more-settings.jpg) | ![导出、导入与存档](./docs/images/screens/more-data.jpg) |
+
+平板（宽度 ≥ 700px）自动切换为双栏布局：
+
+<img src="./docs/images/screens/tablet.jpg" width="560" alt="平板双栏布局">
 
 ---
 
@@ -211,6 +242,8 @@ tennis-referee/
 │   ├── manifest.webmanifest# PWA 清单
 │   ├── sw.js               # Service Worker（network-first 导航策略）
 │   └── icon.svg
+├── docs/images/            # README 用的宣传图与界面截图（由 scripts/make-promo.mjs 生成）
+├── promo/                  # 竖版宣传图（发媒体用）与其排版源文件 promo.html
 ├── src/
 │   ├── main.ts             # 应用引导：createApp + Pinia
 │   ├── App.vue             # 根组件：Setup 引导 ↔ 主界面
@@ -238,6 +271,7 @@ tennis-referee/
     ├── doubles-check.mjs   # 双打专项
     ├── compat-check.mjs   # React 版存量数据兼容性
     ├── features-check.mjs  # 新功能（暂停/存档/改赛制/退赛/历史改标记/头像/存储提示…）
+    ├── make-promo.mjs      # 生成 README 宣传图、界面截图与竖版宣传图
     └── measure-court.mjs  # 场地图文字溢出测量
 ```
 
@@ -410,6 +444,18 @@ npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标
 
 测试截图输出到 `screenshots/` 目录。
 
+**重新生成 README 里的图**
+
+`docs/images/` 和 `promo/portrait/` 里的图都是脚本生成的，改了界面或文案后重新跑一遍即可（需要先 `npm run dev`）：
+
+```bash
+node scripts/make-promo.mjs               # 抓界面截图 + 渲染全部宣传图
+node scripts/make-promo.mjs --shots-only  # 只抓界面截图
+node scripts/make-promo.mjs --render-only # 只渲染宣传图（改 promo/promo.html 文案后用）
+```
+
+文案与版式在 `promo/promo.html`，输出位置由每张卡片的 `data-out` / `data-file` 决定。
+
 ---
 
 ## 部署
@@ -431,6 +477,8 @@ npm run build     # 产物在 dist/
 1. 仓库 **Settings → Pages → Build and deployment → Source** 选 **GitHub Actions**
 2. 推送 `main` 分支（或在 Actions 页面手动运行 "Deploy to GitHub Pages"）
 3. 发布后访问 `https://<用户名>.github.io/<仓库名>/`
+
+> 本仓库的线上地址：<https://astroschen.github.io/tennis-referee/>
 
 构建时 `vite.config.ts` 检测到 `GITHUB_ACTIONS=true`，自动把 `base` 设为 `/<仓库名>/`，项目页（子路径）下 JS / CSS / Service Worker 的路径才正确；本地开发与自动化测试仍是根路径，行为不变。
 
