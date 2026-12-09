@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStore, teamName } from '../store'
-import { derive, gameLabel, scoreCallText } from '../engine'
-import { computeStats, pct } from '../stats'
+import { gameLabel, scoreCallText } from '../engine'
+import { pct } from '../stats'
 import { paletteOf } from '../palette'
-import { END_TYPE_LABELS, type EndType, type PointRecord } from '../types'
+import {
+  END_REASON_LABELS,
+  END_TYPE_LABELS,
+  endTypeAllowed,
+  sanitizeEndType,
+  type EndType,
+  type PointRecord,
+} from '../types'
 import Court from './Court.vue'
 
 function fmtDur(ms: number): string {
@@ -37,8 +44,8 @@ const END_CHIPS: { key: EndType; label: string }[] = [
 
 const store = useStore()
 const data = computed(() => store.data!)
-const d = computed(() => derive(data.value.config, data.value.log))
-const stats = computed(() => computeStats(data.value.config, data.value.log))
+const d = computed(() => store.derived!)
+const stats = computed(() => store.stats!)
 const doubles = computed(() => data.value.config.mode === 'doubles')
 const c1 = computed(() => paletteOf(data.value.players[0].color))
 const c2 = computed(() => paletteOf(data.value.players[doubles.value ? 2 : 1].color))
@@ -59,11 +66,19 @@ onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
 })
 
+// 比赛用时：结束 / 暂停时停止累加，已暂停的时间不计入
+const elapsed = computed(() => {
+  const dv = data.value
+  const end = dv.finishedAt ?? dv.pausedAt ?? now.value
+  return end - dv.startedAt - (dv.pausedTotal ?? 0)
+})
+const paused = computed(() => data.value.pausedAt !== undefined)
+
 function onBigButton(w: 0 | 1) {
   if (d.value.matchOver) return
   if (store.uiMode === 'quick') {
     store.recordPoint(w)
-    sheet.value = 'supplement'
+    if (store.autoSheet) sheet.value = 'supplement'
   } else {
     draft.value = { winner: w, firstServeIn: true, secondServeIn: null, lets: 0, endType: 'unknown' }
     sheet.value = 'draft'
@@ -73,8 +88,11 @@ function onBigButton(w: 0 | 1) {
 function confirmDraft() {
   const dr = draft.value
   if (!dr) return
-  const isDF = !dr.firstServeIn && dr.secondServeIn === false
-  const endType = isDF ? 'double_fault' : dr.endType
+  const serverWon = dr.winner === d.value.serverTeam
+  let endType = dr.endType
+  if (!dr.firstServeIn && dr.secondServeIn === false) endType = 'double_fault'
+  // 与得分方矛盾的方式（发球方得分却标双误、接发方得分却标 ACE）归为未标记
+  endType = sanitizeEndType(endType, serverWon)
   store.recordPoint(dr.winner, { endType, firstServeIn: dr.firstServeIn, lets: dr.lets })
   sheet.value = null
   draft.value = null
@@ -98,8 +116,10 @@ const alert = computed<{ text: string; kind: 'warn' | 'info' | 'ok' }>(() => {
   const dv = d.value
   const doublesV = doubles.value
   if (dv.matchOver && dv.matchWinner !== null) {
+    const end = data.value.ended
+    const how = end ? `（${END_REASON_LABELS[end.reason]}${end.note ? '：' + end.note : ''}）` : ''
     return {
-      text: `比赛结束 · ${teamName(data.value.players, dv.matchWinner, doublesV)} 获胜`,
+      text: `比赛结束 · ${teamName(data.value.players, dv.matchWinner, doublesV)} 获胜${how}`,
       kind: 'ok',
     }
   }
@@ -121,6 +141,7 @@ const alert = computed<{ text: string; kind: 'warn' | 'info' | 'ok' }>(() => {
   } else if (dv.nextGameChangeEnds) {
     parts.push('下一局结束后换边')
   }
+  if (paused.value) parts.push('计时已暂停')
   const text = parts.join(' ｜ ')
   if (text) return { text, kind: 'warn' }
   return { text: scoreCallText(dv, data.value.config.noAd, serverName.value), kind: 'info' }
@@ -137,7 +158,32 @@ function setEnd(e: EndType) {
   store.updateLastPoint({ endType: e })
 }
 
-const recent = computed(() => [...data.value.log].slice(-5).reverse())
+// 结束方式与得分方是否相容：ACE / 发球直得需要发球方得分，双误需要接发方得分
+function chipAllowed(key: EndType, pt: PointRecord | null): boolean {
+  return !!pt && endTypeAllowed(key, pt.winner === pt.server)
+}
+// 详细模式草稿：这一分如果发球方得分，则不可能双误
+const draftServerWon = computed(() => !!draft.value && draft.value.winner === d.value.serverTeam)
+
+function setDraft(patch: Partial<Draft>) {
+  if (!draft.value) return
+  draft.value = { ...draft.value, ...patch }
+}
+
+function draftFirstServeFault() {
+  // 发球方得分时二发必然进球（否则就是双误），直接记二发进球
+  setDraft({ firstServeIn: false, secondServeIn: draftServerWon.value ? true : null })
+}
+
+// 本局回看：只显示「当前这一局」的分数（最多最近 5 分）
+const recent = computed(() => {
+  const dv = d.value
+  const gameNo = dv.games[0] + dv.games[1]
+  return data.value.log
+    .filter((p) => p.set === dv.setIdx && p.game === gameNo)
+    .slice(-5)
+    .reverse()
+})
 
 const setDetail = computed(() =>
   d.value.setResults
@@ -197,8 +243,21 @@ function winnerName(w: 0 | 1): string {
       <span class="sb-meta">
         {{ bestOf }} 盘 {{ data.config.setsToWin }} 胜 · {{ data.config.noAd ? '无占先' : '占先制' }}
       </span>
-      <span class="sb-clock">{{ fmtDur(now - data.startedAt) }}</span>
-      <button class="sb-undo" :disabled="!lastPoint" @click="store.undo(); sheet = null">
+      <span class="sb-clock" :class="{ paused }" title="比赛用时（暂停时间不计入）">
+        {{ paused ? '⏸ ' : '' }}{{ fmtDur(elapsed) }}
+      </span>
+      <button
+        class="sb-undo"
+        :disabled="d.matchOver"
+        @click="paused ? store.resumeClock() : store.pauseClock()"
+      >
+        {{ paused ? '继续计时' : '暂停计时' }}
+      </button>
+      <button
+        class="sb-undo"
+        :disabled="!lastPoint && !data.ended"
+        @click="store.undo(); sheet = null"
+      >
         撤销一分
       </button>
     </header>
@@ -258,7 +317,7 @@ function winnerName(w: 0 | 1): string {
           <button
             class="big-btn"
             :style="{ background: c1.deep, borderColor: c1.main }"
-            :disabled="d.matchOver"
+            :disabled="d.matchOver || paused"
             @click="onBigButton(0)"
           >
             <span class="big-label">{{ teamName(data.players, 0, doubles) }} 得分</span>
@@ -267,7 +326,7 @@ function winnerName(w: 0 | 1): string {
           <button
             class="big-btn"
             :style="{ background: c2.deep, borderColor: c2.main }"
-            :disabled="d.matchOver"
+            :disabled="d.matchOver || paused"
             @click="onBigButton(1)"
           >
             <span class="big-label">{{ teamName(data.players, 1, doubles) }} 得分</span>
@@ -294,7 +353,7 @@ function winnerName(w: 0 | 1): string {
               :key="c.key"
               class="chip action"
               :class="{ on: lastPoint?.endType === c.key }"
-              :disabled="!lastPoint"
+              :disabled="!chipAllowed(c.key, lastPoint)"
               @click="setEnd(c.key)"
             >
               {{ c.label }}
@@ -306,7 +365,7 @@ function winnerName(w: 0 | 1): string {
               :key="c.key"
               class="chip action"
               :class="{ on: lastPoint?.endType === c.key }"
-              :disabled="!lastPoint"
+              :disabled="!chipAllowed(c.key, lastPoint)"
               @click="setEnd(c.key)"
             >
               {{ c.label }}
@@ -377,6 +436,7 @@ function winnerName(w: 0 | 1): string {
               :key="c.key"
               class="chip action"
               :class="{ on: lastPoint.endType === c.key }"
+              :disabled="!chipAllowed(c.key, lastPoint)"
               @click="setEnd(c.key)"
             >
               {{ c.key === 'unknown' ? '清除标记' : c.label }}
@@ -415,18 +475,18 @@ function winnerName(w: 0 | 1): string {
             <button
               class="chip action"
               :class="{ on: draft.firstServeIn }"
-              @click="draft = { ...draft, firstServeIn: true, secondServeIn: null }"
+              @click="setDraft({ firstServeIn: true, secondServeIn: null, endType: draft.endType === 'double_fault' ? 'unknown' : draft.endType })"
             >
               一发进球
             </button>
             <button
               class="chip action"
               :class="{ on: !draft.firstServeIn }"
-              @click="draft = { ...draft, firstServeIn: false }"
+              @click="draftFirstServeFault"
             >
               一发失误
             </button>
-            <button class="chip action" @click="draft = { ...draft, lets: draft.lets + 1 }">
+            <button class="chip action" @click="setDraft({ lets: draft.lets + 1 })">
               擦网重发 +1（{{ draft.lets }}）
             </button>
           </div>
@@ -434,14 +494,16 @@ function winnerName(w: 0 | 1): string {
             <button
               class="chip action"
               :class="{ on: draft.secondServeIn === true }"
-              @click="draft = { ...draft, secondServeIn: true, endType: draft.endType === 'double_fault' ? 'unknown' : draft.endType }"
+              @click="setDraft({ secondServeIn: true, endType: draft.endType === 'double_fault' ? 'unknown' : draft.endType })"
             >
               二发进球
             </button>
             <button
               class="chip action"
               :class="{ on: draft.secondServeIn === false }"
-              @click="draft = { ...draft, secondServeIn: false, endType: 'double_fault' }"
+              :disabled="draftServerWon"
+              :title="draftServerWon ? '发球方得分，不可能是双误' : ''"
+              @click="setDraft({ secondServeIn: false, endType: 'double_fault' })"
             >
               二发失误（双误）
             </button>
@@ -454,7 +516,8 @@ function winnerName(w: 0 | 1): string {
                 :key="c.key"
                 class="chip action"
                 :class="{ on: draft.endType === c.key }"
-                @click="draft = { ...draft, endType: c.key }"
+                :disabled="!endTypeAllowed(c.key, draftServerWon)"
+                @click="setDraft({ endType: c.key })"
               >
                 {{ c.label }}
               </button>

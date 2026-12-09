@@ -12,7 +12,8 @@
     "test:e2e": "node scripts/e2e-check.mjs",
     "test:doubles": "node scripts/doubles-check.mjs",
     "test:compat": "node scripts/compat-check.mjs",
-    "test": "npm run typecheck && npm run test:engine && npm run test:e2e && npm run test:doubles && npm run test:compat"
+    "test:features": "node scripts/features-check.mjs",
+    "test": "npm run typecheck && npm run test:engine && npm run test:e2e && npm run test:doubles && npm run test:compat && npm run test:features"
   },
   "dependencies": {
     "pinia": "^2.2.4",

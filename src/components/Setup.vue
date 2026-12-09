@@ -119,14 +119,12 @@ function start() {
           <button :class="{ on: !noAd }" @click="noAd = false">占先制（AD）</button>
           <button :class="{ on: noAd }" @click="noAd = true">无占先（平分决胜一分）</button>
         </div>
-        <template v-if="setsToWin > 1">
-          <label class="form-label">决胜盘格式</label>
-          <div class="seg">
-            <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">抢七（7 分）</button>
-            <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">超级抢十（10 分）</button>
-            <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">长盘（净胜 2 局）</button>
-          </div>
-        </template>
+        <label class="form-label">决胜盘格式{{ setsToWin === 1 ? '（本场唯一一盘）' : '' }}</label>
+        <div class="seg">
+          <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">抢七（7 分）</button>
+          <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">超级抢十（10 分）</button>
+          <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">长盘（净胜 2 局）</button>
+        </div>
       </div>
     </template>
 

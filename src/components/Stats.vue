@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useStore, teamName } from '../store'
-import { derive } from '../engine'
-import { computeStats, pct } from '../stats'
+import { pct } from '../stats'
 import { paletteOf } from '../palette'
+import { END_REASON_LABELS } from '../types'
 
 const store = useStore()
 const data = computed(() => store.data!)
-const d = computed(() => derive(data.value.config, data.value.log))
-const stats = computed(() => computeStats(data.value.config, data.value.log))
+const d = computed(() => store.derived!)
+const stats = computed(() => store.stats!)
 const doubles = computed(() => data.value.config.mode === 'doubles')
 const c1 = computed(() => paletteOf(data.value.players[0].color))
 const c2 = computed(() => paletteOf(data.value.players[doubles.value ? 2 : 1].color))
@@ -24,7 +24,8 @@ const num = (n: number) => String(n)
 
 const metrics = computed(() => [
   { label: '总得分', a: num(s.value[0].pointsWon), b: num(s.value[1].pointsWon) },
-  { label: '局数', a: num(d.value.games[0]), b: num(d.value.games[1]) },
+  // 整场总局数（抢七也算一局），不是当前盘局数
+  { label: '局数', a: num(s.value[0].gamesWon), b: num(s.value[1].gamesWon) },
   {
     label: '盘数',
     a: num(d.value.setResults.filter((r) => r.winner === 0).length),
@@ -63,6 +64,9 @@ const metrics = computed(() => [
       <span class="meta">
         {{ doubles ? '双打' : '单打' }} · {{ bestOf }} 盘 {{ data.config.setsToWin }} 胜 · 共 {{ data.log.length }} 分
         {{ d.matchOver ? ' · 已结束' : ' · 进行中' }}
+        <template v-if="data.ended">
+          · {{ END_REASON_LABELS[data.ended.reason] }}<template v-if="data.ended.note">（{{ data.ended.note }}）</template>
+        </template>
       </span>
     </header>
 

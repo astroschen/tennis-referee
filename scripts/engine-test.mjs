@@ -11,7 +11,8 @@ const server = await createServer({
   appType: 'custom',
   logLevel: 'error',
 })
-const { derive, teamPlayersOf, gameLabel } = await server.ssrLoadModule('/src/engine.ts')
+const { derive, teamPlayersOf, gameLabel, scoreCallText, scoreProgression, rebaseLog } =
+  await server.ssrLoadModule('/src/engine.ts')
 
 let fails = 0
 function check(name, cond, extra = '') {
@@ -125,6 +126,71 @@ console.log('▶ 单打双打选手数')
 {
   const singles = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
   check('单打队伍序列为 [[0],[1]]', JSON.stringify(teamPlayersOf(singles)) === '[[0],[1]]')
+}
+
+console.log('▶ 提前结束（退赛 / 弃权）')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = [0, 1, 0, 1, 0, 1].map((w, i) => mkPoint(i + 1, w, 0))
+  const d0 = derive(cfg, log)
+  check('不传 ended 时比赛继续', d0.matchOver === false)
+  const d = derive(cfg, log, { winner: 1, reason: 'retired', ts: Date.now() })
+  check('传入 ended 后比赛结束', d.matchOver === true)
+  check('获胜方为 ended.winner', d.matchWinner === 1)
+  check(
+    '结束后不再提示局点 / 盘点 / 赛点 / 破发点 / 换边',
+    d.gamePointFor === null &&
+      d.setPointFor === null &&
+      d.matchPointFor === null &&
+      d.breakPointFor === null &&
+      d.decidingPoint === false &&
+      d.changeEndsPending === false &&
+      d.nextGameChangeEnds === false
+  )
+  check('结束后报分文字为「比赛结束」', scoreCallText(d, false, 'A') === '比赛结束')
+}
+
+console.log('▶ 无占先 40-40 报「决胜分」')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: true, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = [0, 1, 0, 1, 0, 1].map((w, i) => mkPoint(i + 1, w, 0))
+  check('noAd 40-40 报「决胜分」', scoreCallText(derive(cfg, log), true, 'A').startsWith('决胜分'))
+  check(
+    '占先制 40-40 仍报「平分」',
+    scoreCallText(derive({ ...cfg, noAd: false }, log), false, 'A').startsWith('平分')
+  )
+}
+
+console.log('▶ 逐分比分快照 scoreProgression')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = [0, 1, 0, 0, 0].map((w, i) => mkPoint(i + 1, w, 0))
+  const snaps = scoreProgression(cfg, log)
+  check('快照数量与分数一致', snaps.length === 5)
+  check('第 1 分后为 15-0', snaps[0].points[0] === '15' && snaps[0].points[1] === '0')
+  check('第 3 分后为 30-15', snaps[2].points[0] === '30' && snaps[2].points[1] === '15')
+  check('第 4 分后为 40-15', snaps[3].points[0] === '40' && snaps[3].points[1] === '15')
+  check('第 5 分后本局结束（points 为 null，局数 1-0）', snaps[4].points === null && snaps[4].games[0] === 1 && snaps[4].games[1] === 0)
+}
+
+console.log('▶ 改赛制重放 rebaseLog')
+{
+  const cfg = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = []
+  let seq = 0
+  // 连续 7 局全由 A 拿下：第 6 局结束时 6-0 拿下第 1 盘，第 7 局属于第 2 盘
+  for (let g = 0; g < 7; g++) {
+    const server = g % 2
+    for (let p = 0; p < 4; p++) log.push(mkPoint(++seq, 0, server))
+  }
+  const r1 = rebaseLog(cfg, log)
+  check('原赛制下不丢分', r1.dropped === 0 && r1.log.length === 28)
+  const r2 = rebaseLog({ ...cfg, setsToWin: 1 }, log)
+  check('改为 1 盘决胜后丢弃第 2 盘的 4 分', r2.dropped === 4 && r2.log.length === 24)
+  check('重放后最后 1 分属于第 1 盘第 6 局', r2.log[23].set === 0 && r2.log[23].game === 5)
+  const r3 = rebaseLog({ ...cfg, firstServer: 1 }, log.slice(0, 4))
+  check('改先发球方后第 1 分记为 B 发球', r3.log[0].server === 1 && r3.log[0].serverPlayer === 1)
+  check('改先发球方后下一局由 A 发球', derive({ ...cfg, firstServer: 1 }, r3.log).serverTeam === 0)
 }
 
 await server.close()

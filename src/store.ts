@@ -1,7 +1,18 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import type { MatchConfig, MatchData, Player, PointRecord } from './types'
-import { derive, scoreCallText } from './engine'
+import type {
+  ArchiveEntry,
+  EndType,
+  MatchConfig,
+  MatchData,
+  MatchEnd,
+  Player,
+  PointRecord,
+} from './types'
+import { sanitizeEndType } from './types'
+import { derive, rebaseLog, scoreCallText } from './engine'
+import { computeStats } from './stats'
+import { PALETTE } from './palette'
 import { speak } from './speech'
 
 export type Page = 'scoring' | 'stats' | 'history' | 'more'
@@ -16,9 +27,32 @@ export interface RecordOpts {
 export interface ImportResult {
   ok: boolean
   error?: string
+  /** 导入覆盖前是否已自动存档当前比赛 */
+  archived?: boolean
+  /** 按赛制重放后丢弃的分数（比赛在文件中已提前分出胜负） */
+  dropped?: number
+}
+
+export interface ConfigUpdateResult {
+  ok: boolean
+  error?: string
+  dropped: number
+  archived: boolean
 }
 
 const STORAGE_KEY = 'tennis-referee-v1'
+const ARCHIVE_LIMIT = 50
+const END_TYPES: EndType[] = [
+  'unknown',
+  'ace',
+  'double_fault',
+  'serve_winner',
+  'winner',
+  'unforced_error',
+  'forced_error',
+]
+const FINAL_FORMATS: MatchConfig['finalSetFormat'][] = ['tiebreak', 'super_tb', 'long']
+const END_REASONS: MatchEnd['reason'][] = ['retired', 'default']
 
 export function teamName(players: Player[], t: 0 | 1, doubles: boolean): string {
   if (!doubles) return players[t]?.name || '选手'
@@ -26,12 +60,222 @@ export function teamName(players: Player[], t: 0 | 1, doubles: boolean): string 
   return `${players[i]?.name || '选手'} / ${players[i + 1]?.name || '选手'}`
 }
 
+export function matchTitle(data: MatchData): string {
+  const doubles = data.config.mode === 'doubles'
+  return `${teamName(data.players, 0, doubles)} vs ${teamName(data.players, 1, doubles)}`
+}
+
+function clone<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T
+}
+
+function isInt(n: unknown, min: number, max: number): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= min && n <= max
+}
+
+type Validated<T> = { ok: true; value: T } | { ok: false; error: string }
+
+function validateConfig(c: any): Validated<MatchConfig> {
+  if (!c || typeof c !== 'object') return { ok: false, error: '缺少 config 字段' }
+  if (c.mode !== 'singles' && c.mode !== 'doubles') return { ok: false, error: 'config.mode 必须是 singles 或 doubles' }
+  if (!isInt(c.setsToWin, 1, 5)) return { ok: false, error: 'config.setsToWin 必须是 1–5 的整数' }
+  if (!isInt(c.gamesPerSet, 1, 20)) return { ok: false, error: 'config.gamesPerSet 必须是 1–20 的整数' }
+  if (typeof c.noAd !== 'boolean') return { ok: false, error: 'config.noAd 必须是布尔值' }
+  if (!FINAL_FORMATS.includes(c.finalSetFormat)) {
+    return { ok: false, error: 'config.finalSetFormat 必须是 tiebreak / super_tb / long' }
+  }
+  if (c.firstServer !== 0 && c.firstServer !== 1) return { ok: false, error: 'config.firstServer 必须是 0 或 1' }
+  const out: MatchConfig = {
+    mode: c.mode,
+    setsToWin: c.setsToWin,
+    gamesPerSet: c.gamesPerSet,
+    noAd: c.noAd,
+    finalSetFormat: c.finalSetFormat,
+    firstServer: c.firstServer,
+  }
+  if (c.firstServerPlayer !== undefined) {
+    const f = c.firstServerPlayer
+    if (!Array.isArray(f) || f.length !== 2 || (f[0] !== 0 && f[0] !== 1) || (f[1] !== 0 && f[1] !== 1)) {
+      return { ok: false, error: 'config.firstServerPlayer 必须是 [0|1, 0|1]' }
+    }
+    out.firstServerPlayer = [f[0], f[1]]
+  }
+  if (c.team0Left !== undefined) {
+    if (typeof c.team0Left !== 'boolean') return { ok: false, error: 'config.team0Left 必须是布尔值' }
+    out.team0Left = c.team0Left
+  }
+  return { ok: true, value: out }
+}
+
+function validatePlayers(players: any, doubles: boolean): Validated<Player[]> {
+  const want = doubles ? 4 : 2
+  if (!Array.isArray(players)) return { ok: false, error: '缺少 players 字段' }
+  if (players.length !== want) {
+    return { ok: false, error: `选手数量应为 ${want} 人，当前 ${players.length} 人` }
+  }
+  const out: Player[] = []
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i]
+    if (!p || typeof p !== 'object' || typeof p.name !== 'string') {
+      return { ok: false, error: `第 ${i + 1} 位选手缺少 name` }
+    }
+    if (typeof p.color !== 'string' || !PALETTE.some((c) => c.key === p.color)) {
+      return { ok: false, error: `第 ${i + 1} 位选手的颜色「${String(p.color)}」不在调色板中` }
+    }
+    // 软字段：格式不对就清洗掉，不因此拒绝整份数据
+    const traits = Array.isArray(p.traits) ? p.traits.filter((t: unknown) => typeof t === 'string') : []
+    out.push({ name: p.name, color: p.color, traits, note: typeof p.note === 'string' ? p.note : '' })
+  }
+  return { ok: true, value: out }
+}
+
+function validateLog(log: any): Validated<PointRecord[]> {
+  if (!Array.isArray(log)) return { ok: false, error: '缺少 log 字段' }
+  const out: PointRecord[] = []
+  for (let i = 0; i < log.length; i++) {
+    const p = log[i]
+    if (!p || typeof p !== 'object') return { ok: false, error: `log 第 ${i + 1} 条不是对象` }
+    if (p.winner !== 0 && p.winner !== 1) return { ok: false, error: `log 第 ${i + 1} 条的 winner 值非法` }
+    if (p.server !== 0 && p.server !== 1) return { ok: false, error: `log 第 ${i + 1} 条的 server 值非法` }
+    out.push({
+      seq: isInt(p.seq, 1, 1e6) ? p.seq : i + 1,
+      set: isInt(p.set, 0, 99) ? p.set : 0,
+      game: isInt(p.game, 0, 999) ? p.game : 0,
+      server: p.server,
+      serverPlayer: isInt(p.serverPlayer, 0, 3) ? p.serverPlayer : 0,
+      receiver: p.receiver === 0 || p.receiver === 1 ? p.receiver : ((1 - p.server) as 0 | 1),
+      winner: p.winner,
+      endType: END_TYPES.includes(p.endType) ? p.endType : 'unknown',
+      firstServeIn: typeof p.firstServeIn === 'boolean' ? p.firstServeIn : true,
+      lets: isInt(p.lets, 0, 999) ? p.lets : 0,
+      ts: typeof p.ts === 'number' && Number.isFinite(p.ts) ? p.ts : Date.now(),
+    })
+  }
+  return { ok: true, value: out }
+}
+
+function validateEnded(e: any): Validated<MatchEnd | undefined> {
+  if (e === undefined || e === null) return { ok: true, value: undefined }
+  if (typeof e !== 'object') return { ok: false, error: 'ended 字段格式非法' }
+  if (e.winner !== 0 && e.winner !== 1) return { ok: false, error: 'ended.winner 必须是 0 或 1' }
+  if (!END_REASONS.includes(e.reason)) return { ok: false, error: 'ended.reason 必须是 retired 或 default' }
+  const out: MatchEnd = {
+    winner: e.winner,
+    reason: e.reason,
+    ts: typeof e.ts === 'number' && Number.isFinite(e.ts) ? e.ts : Date.now(),
+  }
+  if (typeof e.note === 'string' && e.note) out.note = e.note
+  return { ok: true, value: out }
+}
+
+function validateMatchData(d: any): Validated<MatchData> {
+  if (!d || typeof d !== 'object') return { ok: false, error: '数据为空' }
+  if (d.version !== 1) return { ok: false, error: '数据格式或版本不支持（需要 version 1）' }
+  const cfg = validateConfig(d.config)
+  if (!cfg.ok) return cfg
+  const players = validatePlayers(d.players, cfg.value.mode === 'doubles')
+  if (!players.ok) return players
+  const log = validateLog(d.log)
+  if (!log.ok) return log
+  const ended = validateEnded(d.ended)
+  if (!ended.ok) return ended
+  const out: MatchData = {
+    version: 1,
+    config: cfg.value,
+    players: players.value,
+    // 按赛制重放，修正 seq / set / game / server 等派生字段；比赛若已分出胜负则截断后续分数
+    log: rebaseLog(cfg.value, log.value).log,
+    startedAt: typeof d.startedAt === 'number' && Number.isFinite(d.startedAt) ? d.startedAt : Date.now(),
+  }
+  if (typeof d.finishedAt === 'number' && Number.isFinite(d.finishedAt)) out.finishedAt = d.finishedAt
+  if (ended.value) out.ended = ended.value
+  if (typeof d.pausedAt === 'number' && Number.isFinite(d.pausedAt)) out.pausedAt = d.pausedAt
+  if (typeof d.pausedTotal === 'number' && Number.isFinite(d.pausedTotal) && d.pausedTotal >= 0) {
+    out.pausedTotal = d.pausedTotal
+  }
+  return { ok: true, value: out }
+}
+
+/**
+ * 读取本机暂存数据时的宽松清洗：老版本缺字段、或个别软字段损坏时，
+ * 尽量修复并保留比赛，而不是把用户的数据判为无效后丢回 Setup。
+ * 结构彻底不对（选手数不符、log 里有非法 winner 等）才返回 null。
+ */
+function loosenStored(d: any): MatchData | null {
+  if (!d || typeof d !== 'object' || d.version !== 1) return null
+  const c = d.config
+  if (!c || typeof c !== 'object' || (c.mode !== 'singles' && c.mode !== 'doubles')) return null
+  const config: MatchConfig = {
+    mode: c.mode,
+    setsToWin: isInt(c.setsToWin, 1, 5) ? c.setsToWin : 2,
+    gamesPerSet: isInt(c.gamesPerSet, 1, 20) ? c.gamesPerSet : 6,
+    noAd: typeof c.noAd === 'boolean' ? c.noAd : false,
+    finalSetFormat: FINAL_FORMATS.includes(c.finalSetFormat) ? c.finalSetFormat : 'tiebreak',
+    firstServer: c.firstServer === 1 ? 1 : 0,
+  }
+  const f = c.firstServerPlayer
+  if (Array.isArray(f) && f.length === 2 && (f[0] === 0 || f[0] === 1) && (f[1] === 0 || f[1] === 1)) {
+    config.firstServerPlayer = [f[0], f[1]]
+  }
+  if (typeof c.team0Left === 'boolean') config.team0Left = c.team0Left
+
+  const want = config.mode === 'doubles' ? 4 : 2
+  if (!Array.isArray(d.players) || d.players.length !== want) return null
+  const players: Player[] = []
+  for (const p of d.players) {
+    if (!p || typeof p !== 'object' || typeof p.name !== 'string') return null
+    players.push({
+      name: p.name,
+      color: typeof p.color === 'string' ? p.color : 'red',
+      traits: Array.isArray(p.traits) ? p.traits.filter((t: unknown) => typeof t === 'string') : [],
+      note: typeof p.note === 'string' ? p.note : '',
+    })
+  }
+  if (!Array.isArray(d.log)) return null
+  const raw: PointRecord[] = []
+  for (const p of d.log) {
+    if (!p || typeof p !== 'object' || (p.winner !== 0 && p.winner !== 1)) return null
+    raw.push(p as PointRecord)
+  }
+  const out: MatchData = {
+    version: 1,
+    config,
+    players,
+    log: rebaseLog(config, raw).log,
+    startedAt: typeof d.startedAt === 'number' && Number.isFinite(d.startedAt) ? d.startedAt : Date.now(),
+  }
+  if (typeof d.finishedAt === 'number' && Number.isFinite(d.finishedAt)) out.finishedAt = d.finishedAt
+  const ended = validateEnded(d.ended)
+  if (ended.ok && ended.value) out.ended = ended.value
+  if (typeof d.pausedAt === 'number' && Number.isFinite(d.pausedAt)) out.pausedAt = d.pausedAt
+  if (typeof d.pausedTotal === 'number' && Number.isFinite(d.pausedTotal) && d.pausedTotal >= 0) {
+    out.pausedTotal = d.pausedTotal
+  }
+  return out
+}
+
+interface Persisted {
+  data: MatchData | null
+  uiMode: UiMode
+  speechOn: boolean
+  theme: 'dark' | 'light'
+  autoSheet: boolean
+  archive: ArchiveEntry[]
+}
+
 /**
  * 持久化：与 React 版保持同一个 localStorage key 与数据字段，
  * 保证迁移后旧的自动暂存数据、以及用户已导出的 JSON 都能继续使用。
  */
-function loadPersisted(): { data: MatchData | null; uiMode: UiMode; speechOn: boolean; theme: 'dark' | 'light' } {
-  const fallback = { data: null, uiMode: 'quick' as UiMode, speechOn: false, theme: 'dark' as const }
+function loadPersisted(): Persisted {
+  const fallback: Persisted = {
+    data: null,
+    uiMode: 'quick',
+    speechOn: false,
+    theme: 'dark',
+    autoSheet: true,
+    archive: [],
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return fallback
@@ -39,11 +283,33 @@ function loadPersisted(): { data: MatchData | null; uiMode: UiMode; speechOn: bo
     // React(zustand persist) 格式：{ state: {...}, version: 0 }
     const state = parsed && parsed.state ? parsed.state : parsed
     if (!state || typeof state !== 'object') return fallback
+    const archive: ArchiveEntry[] = []
+    if (Array.isArray(state.archive)) {
+      for (const a of state.archive) {
+        if (!a || typeof a !== 'object' || typeof a.id !== 'string') continue
+        const v = validateMatchData(a.data)
+        if (v.ok) {
+          archive.push({
+            id: a.id,
+            name: typeof a.name === 'string' ? a.name : matchTitle(v.value),
+            savedAt: typeof a.savedAt === 'number' ? a.savedAt : 0,
+            data: v.value,
+          })
+        }
+      }
+    }
+    let data: MatchData | null = null
+    if (state.data) {
+      const v = validateMatchData(state.data)
+      data = v.ok ? v.value : loosenStored(state.data)
+    }
     return {
-      data: (state.data ?? null) as MatchData | null,
+      data,
       uiMode: state.uiMode === 'detailed' ? 'detailed' : 'quick',
       speechOn: !!state.speechOn,
       theme: state.theme === 'light' ? 'light' : 'dark',
+      autoSheet: state.autoSheet !== false,
+      archive: archive.slice(0, ARCHIVE_LIMIT),
     }
   } catch {
     return fallback
@@ -57,11 +323,16 @@ export const useStore = defineStore('tennis-referee', () => {
   const uiMode = ref<UiMode>(initial.uiMode)
   const speechOn = ref<boolean>(initial.speechOn)
   const theme = ref<'dark' | 'light'>(initial.theme)
+  const autoSheet = ref<boolean>(initial.autoSheet)
+  const archive = ref<ArchiveEntry[]>(initial.archive)
   const page = ref<Page>('scoring')
 
-  // ---- 派生状态（记分牌等页面共用） ----
+  // ---- 派生状态（记分牌等页面共用；包含退赛 / 弃权造成的提前结束） ----
   const derived = computed(() =>
-    data.value ? derive(data.value.config, data.value.log) : null
+    data.value ? derive(data.value.config, data.value.log, data.value.ended) : null
+  )
+  const stats = computed(() =>
+    data.value ? computeStats(data.value.config, data.value.log) : null
   )
 
   function startMatch(config: MatchConfig, players: Player[]) {
@@ -72,10 +343,11 @@ export const useStore = defineStore('tennis-referee', () => {
   function recordPoint(winner: 0 | 1, opts: RecordOpts = {}) {
     const cur = data.value
     if (!cur) return
-    const d = derive(cur.config, cur.log)
+    const d = derive(cur.config, cur.log, cur.ended)
     if (d.matchOver) return
+    // 与得分方矛盾的结束方式（发球方得分却标双误等）一律归为「未标记」
+    const endType = sanitizeEndType(opts.endType ?? 'unknown', winner === d.serverTeam)
     let firstServeIn = opts.firstServeIn ?? true
-    const endType = opts.endType ?? 'unknown'
     if (endType === 'double_fault') firstServeIn = false
     if (endType === 'ace') firstServeIn = true
     const rec: PointRecord = {
@@ -92,8 +364,9 @@ export const useStore = defineStore('tennis-referee', () => {
       ts: Date.now(),
     }
     const log = [...cur.log, rec]
-    const nd = derive(cur.config, log)
-    const finishedAt = nd.matchOver ? Date.now() : cur.finishedAt
+    const nd = derive(cur.config, log, cur.ended)
+    // 暂停中结束的比赛，结束时刻取暂停时刻，避免把暂停时间算进总时长
+    const finishedAt = nd.matchOver ? (cur.pausedAt ?? Date.now()) : cur.finishedAt
     data.value = { ...cur, log, finishedAt }
     if (speechOn.value) {
       const doubles = cur.config.mode === 'doubles'
@@ -106,23 +379,137 @@ export const useStore = defineStore('tennis-referee', () => {
     }
   }
 
+  /** 修改任意一分的标记（endType / firstServeIn / lets），按 seq 定位 */
+  function updatePoint(
+    seq: number,
+    patch: Partial<Pick<PointRecord, 'endType' | 'firstServeIn' | 'lets'>>
+  ) {
+    const cur = data.value
+    if (!cur) return
+    const idx = cur.log.findIndex((p) => p.seq === seq)
+    if (idx < 0) return
+    const log = [...cur.log]
+    const next = { ...log[idx], ...patch }
+    next.endType = sanitizeEndType(next.endType, next.winner === next.server)
+    if (next.endType === 'double_fault') next.firstServeIn = false
+    if (next.endType === 'ace') next.firstServeIn = true
+    log[idx] = next
+    data.value = { ...cur, log }
+  }
+
   function updateLastPoint(patch: Partial<Pick<PointRecord, 'endType' | 'firstServeIn' | 'lets'>>) {
     const cur = data.value
     if (!cur || cur.log.length === 0) return
-    const log = [...cur.log]
-    const last = { ...log[log.length - 1], ...patch }
-    if (last.endType === 'double_fault') last.firstServeIn = false
-    if (last.endType === 'ace') last.firstServeIn = true
-    log[log.length - 1] = last
-    data.value = { ...cur, log }
+    updatePoint(cur.log[cur.log.length - 1].seq, patch)
   }
 
   function undo() {
     const cur = data.value
-    if (!cur || cur.log.length === 0) return
+    if (!cur) return
+    // 退赛 / 弃权之后的「撤销」先撤销提前结束
+    if (cur.ended) {
+      data.value = { ...cur, ended: undefined, finishedAt: undefined }
+      return
+    }
+    if (cur.log.length === 0) return
     const log = cur.log.slice(0, -1)
-    const finishedAt = log.length === cur.log.length - 1 ? undefined : cur.finishedAt
-    data.value = { ...cur, log, finishedAt }
+    // 少了一分之后比赛必然未结束（结束需要最后一分），所以 finishedAt 一律清空
+    data.value = { ...cur, log, finishedAt: undefined }
+  }
+
+  // ---- 提前结束（退赛 / 弃权） ----
+  function endMatchEarly(winner: 0 | 1, reason: MatchEnd['reason'], note = '') {
+    const cur = data.value
+    if (!cur) return
+    const d = derive(cur.config, cur.log, cur.ended)
+    if (d.matchOver) return
+    const ended: MatchEnd = { winner, reason, ts: Date.now() }
+    const trimmed = note.trim()
+    if (trimmed) ended.note = trimmed
+    data.value = { ...cur, ended, finishedAt: cur.pausedAt ?? Date.now() }
+  }
+
+  function clearEarlyEnd() {
+    const cur = data.value
+    if (!cur || !cur.ended) return
+    data.value = { ...cur, ended: undefined, finishedAt: undefined }
+  }
+
+  // ---- 计时暂停 ----
+  function pauseClock() {
+    const cur = data.value
+    if (!cur || cur.pausedAt !== undefined) return
+    if (derive(cur.config, cur.log, cur.ended).matchOver) return
+    data.value = { ...cur, pausedAt: Date.now() }
+  }
+
+  function resumeClock() {
+    const cur = data.value
+    if (!cur || cur.pausedAt === undefined) return
+    const pausedTotal = (cur.pausedTotal ?? 0) + Math.max(0, Date.now() - cur.pausedAt)
+    data.value = { ...cur, pausedAt: undefined, pausedTotal }
+  }
+
+  // ---- 存档 ----
+  function archiveCurrent(name?: string): string | null {
+    const cur = data.value
+    if (!cur) return null
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    const entry: ArchiveEntry = {
+      id,
+      name: name?.trim() || matchTitle(cur),
+      savedAt: Date.now(),
+      data: clone(cur),
+    }
+    archive.value = [entry, ...archive.value].slice(0, ARCHIVE_LIMIT)
+    return id
+  }
+
+  function restoreArchived(id: string) {
+    const entry = archive.value.find((a) => a.id === id)
+    if (!entry) return
+    const cur = data.value
+    // 恢复会替换当前比赛：当前比赛有内容时先自动存档，避免误覆盖
+    if (cur && cur.log.length > 0) archiveCurrent()
+    archive.value = archive.value.filter((a) => a.id !== id)
+    data.value = clone(entry.data)
+    page.value = 'scoring'
+  }
+
+  function deleteArchived(id: string) {
+    archive.value = archive.value.filter((a) => a.id !== id)
+  }
+
+  /** 存档条目的导出文本（与「导出比赛数据」同格式） */
+  function exportArchived(id: string): string | null {
+    const entry = archive.value.find((a) => a.id === id)
+    if (!entry) return null
+    return JSON.stringify(
+      { ...entry.data, app: 'tennis-referee', exportedAt: new Date().toISOString() },
+      null,
+      2
+    )
+  }
+
+  // ---- 开赛后修改赛制 ----
+  function updateConfig(patch: Partial<Omit<MatchConfig, 'mode'>>): ConfigUpdateResult {
+    const cur = data.value
+    if (!cur) return { ok: false, error: '当前没有比赛', dropped: 0, archived: false }
+    const config: MatchConfig = { ...cur.config, ...patch }
+    if (JSON.stringify(config) === JSON.stringify(cur.config)) {
+      return { ok: true, dropped: 0, archived: false }
+    }
+    const v = validateConfig(config)
+    if (!v.ok) return { ok: false, error: v.error, dropped: 0, archived: false }
+    let archived = false
+    // 已有分数时先自动存档旧赛制下的比赛，再按新赛制重放
+    if (cur.log.length > 0) {
+      archiveCurrent()
+      archived = true
+    }
+    const { log, dropped } = rebaseLog(v.value, cur.log)
+    data.value = { ...cur, config: v.value, log, ended: undefined, finishedAt: undefined }
+    return { ok: true, dropped, archived }
   }
 
   function importData(text: string): ImportResult {
@@ -133,37 +520,35 @@ export const useStore = defineStore('tennis-referee', () => {
       return { ok: false, error: 'JSON 解析失败，请检查文本内容' }
     }
     const d = obj && obj.config && obj.log ? obj : (obj && obj.data) || null
-    if (!d || d.version !== 1) return { ok: false, error: '数据格式或版本不支持（需要 version 1）' }
-    if (!Array.isArray(d.players) || !Array.isArray(d.log)) {
-      return { ok: false, error: '缺少 players 或 log 字段' }
-    }
-    const wantCount = d.config?.mode === 'doubles' ? 4 : 2
-    if (d.players.length !== wantCount) {
-      return { ok: false, error: `选手数量应为 ${wantCount} 人，当前 ${d.players.length} 人` }
-    }
-    for (const p of d.log) {
-      if (p.winner !== 0 && p.winner !== 1) return { ok: false, error: 'log 中存在非法的 winner 值' }
-      if (p.server !== 0 && p.server !== 1) return { ok: false, error: 'log 中存在非法的 server 值' }
-    }
-    data.value = {
-      version: 1,
-      config: d.config,
-      players: d.players,
-      log: d.log,
-      startedAt: d.startedAt ?? Date.now(),
-      finishedAt: d.finishedAt,
-    }
+    const v = validateMatchData(d)
+    if (!v.ok) return { ok: false, error: v.error }
+    const dropped = d.log.length - v.value.log.length
+    // 导入会覆盖当前比赛：当前有内容时先自动存档，因此不需要额外的确认弹窗
+    const cur = data.value
+    const archived = !!cur && cur.log.length > 0
+    if (archived) archiveCurrent()
+    data.value = v.value
     // 注意：不在此处切页，由调用方先展示提示再跳转，避免提示一闪而过
-    return { ok: true }
+    return { ok: true, archived, dropped }
   }
 
   function resetMatch() {
     const cur = data.value
     if (!cur) return
-    data.value = { ...cur, log: [], startedAt: Date.now(), finishedAt: undefined }
+    data.value = {
+      ...cur,
+      log: [],
+      startedAt: Date.now(),
+      finishedAt: undefined,
+      ended: undefined,
+      pausedAt: undefined,
+      pausedTotal: undefined,
+    }
   }
 
   function newMatch() {
+    const cur = data.value
+    if (cur && cur.log.length > 0) archiveCurrent()
     data.value = null
     page.value = 'scoring'
   }
@@ -180,10 +565,13 @@ export const useStore = defineStore('tennis-referee', () => {
   function setTheme(t: 'dark' | 'light') {
     theme.value = t
   }
+  function setAutoSheet(v: boolean) {
+    autoSheet.value = v
+  }
 
   // 持久化写入（与 zustand persist 同 key 同字段，保证旧数据可继续读取）
   watch(
-    [data, uiMode, speechOn, theme],
+    [data, uiMode, speechOn, theme, autoSheet, archive],
     () => {
       try {
         localStorage.setItem(
@@ -194,6 +582,8 @@ export const useStore = defineStore('tennis-referee', () => {
               uiMode: uiMode.value,
               speechOn: speechOn.value,
               theme: theme.value,
+              autoSheet: autoSheet.value,
+              archive: archive.value,
             },
             version: 1,
           })
@@ -210,12 +600,25 @@ export const useStore = defineStore('tennis-referee', () => {
     uiMode,
     speechOn,
     theme,
+    autoSheet,
+    archive,
     page,
     derived,
+    stats,
     startMatch,
     recordPoint,
+    updatePoint,
     updateLastPoint,
     undo,
+    endMatchEarly,
+    clearEarlyEnd,
+    pauseClock,
+    resumeClock,
+    archiveCurrent,
+    restoreArchived,
+    deleteArchived,
+    exportArchived,
+    updateConfig,
     importData,
     resetMatch,
     newMatch,
@@ -223,5 +626,6 @@ export const useStore = defineStore('tennis-referee', () => {
     setUiMode,
     setSpeech,
     setTheme,
+    setAutoSheet,
   }
 })

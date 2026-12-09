@@ -3,6 +3,7 @@ import { winsGame, winsSet } from './engine'
 
 export interface TeamStats {
   pointsWon: number
+  gamesWon: number
   aces: number
   doubleFaults: number
   serveWinners: number
@@ -24,6 +25,7 @@ export interface TeamStats {
 function emptyStats(): TeamStats {
   return {
     pointsWon: 0,
+    gamesWon: 0,
     aces: 0,
     doubleFaults: 0,
     serveWinners: 0,
@@ -61,7 +63,8 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
 
   for (const pt of log) {
     const w = pt.winner
-    const wasBP = nextWinsGame(w) && w !== pt.server
+    // 破发点只存在于普通局；抢七 / 超级抢十里没有「破发」概念
+    const wasBP = !inTB && nextWinsGame(w) && w !== pt.server
     if (wasBP) st[w].breakPointsTotal++
 
     const s = st[pt.server]
@@ -74,19 +77,21 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
       s.secondServePtsTotal++
       if (w === pt.server) s.secondServePtsWon++
     }
-    if (pt.endType === 'double_fault') s.doubleFaults++
+    // 双误只能出现在接发方得分的分上；与得分方矛盾的标记不计入
+    if (pt.endType === 'double_fault' && w !== pt.server) s.doubleFaults++
     if (pt.endType === 'ace' && w === pt.server) st[w].aces++
     if (pt.endType === 'serve_winner' && w === pt.server) st[w].serveWinners++
     if (pt.endType === 'winner') st[w].winners++
     if (pt.endType === 'unforced_error') st[1 - w].unforcedErrors++
     if (pt.endType === 'forced_error') st[1 - w].forcedErrors++
     st[w].pointsWon++
-    if (wasBP && w !== pt.server) st[w].breakPointsConverted++
+    if (wasBP) st[w].breakPointsConverted++
 
     points[w]++
     if (inTB) {
       const target = inSuper ? 10 : 7
       if (points[w] >= target && points[w] - points[1 - w] >= 2) {
+        st[w].gamesWon++
         games = [0, 0]
         points = [0, 0]
         setIdx++
@@ -96,6 +101,7 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
     } else if (winsGame(points[w], points[1 - w], config.noAd)) {
       st[pt.server].serviceGames++
       if (w === pt.server) st[pt.server].serviceGamesWon++
+      st[w].gamesWon++
       games[w]++
       points = [0, 0]
       const isFinalSet = setIdx === bestOf - 1

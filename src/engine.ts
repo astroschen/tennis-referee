@@ -1,4 +1,4 @@
-import type { MatchConfig, PointRecord } from './types'
+import type { MatchConfig, MatchEnd, PointRecord } from './types'
 
 export const POINT_LABELS = ['0', '15', '30', '40']
 
@@ -71,11 +71,16 @@ export function scoreCallText(d: DerivedState, noAd: boolean, serverName: string
   }
   const ls = gameLabel(d.points, s, noAd)
   const lr = gameLabel(d.points, r, noAd)
-  const pair = ls === '40' && lr === '40' ? '平分' : `${ls} - ${lr}`
+  // 无占先制的 40-40 下一分直接决胜，不叫「平分」而叫「决胜分」
+  const pair = ls === '40' && lr === '40' ? (noAd ? '决胜分' : '平分') : `${ls} - ${lr}`
   return `${pair} · ${serverName}发球`
 }
 
-export function derive(config: MatchConfig, log: PointRecord[]): DerivedState {
+/**
+ * 由「日志 + 赛制」推导出当前比赛状态。
+ * ended 存在时（退赛 / 弃权）比赛直接判定结束，不再给出局点 / 盘点 / 赛点等提示。
+ */
+export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd): DerivedState {
   const bestOf = config.setsToWin * 2 - 1
   const setResults: SetResult[] = []
   let setIdx = 0
@@ -202,6 +207,13 @@ export function derive(config: MatchConfig, log: PointRecord[]): DerivedState {
   const total = points[0] + points[1]
   const serveSide: 'deuce' | 'ad' = total % 2 === 0 ? 'deuce' : 'ad'
 
+  // 提前结束：覆盖自然结束状态，且不再提示任何「下一分」相关状态
+  if (ended) {
+    matchOver = true
+    matchWinner = ended.winner
+  }
+  const active = !matchOver
+
   function nextWinsGame(w: 0 | 1): boolean {
     const p = points[w] + 1
     const o = points[1 - w]
@@ -209,11 +221,11 @@ export function derive(config: MatchConfig, log: PointRecord[]): DerivedState {
     return winsGame(p, o, config.noAd)
   }
 
-  const decidingPoint = !matchOver && nextWinsGame(0) && nextWinsGame(1)
+  const decidingPoint = active && nextWinsGame(0) && nextWinsGame(1)
   let gamePointFor: 0 | 1 | null = null
   if (!decidingPoint) {
-    if (!matchOver && nextWinsGame(0)) gamePointFor = 0
-    else if (!matchOver && nextWinsGame(1)) gamePointFor = 1
+    if (active && nextWinsGame(0)) gamePointFor = 0
+    else if (active && nextWinsGame(1)) gamePointFor = 1
   }
 
   let setPointFor: 0 | 1 | null = null
@@ -236,7 +248,7 @@ export function derive(config: MatchConfig, log: PointRecord[]): DerivedState {
   let breakPointFor: 0 | 1 | null = null
   if (gamePointFor !== null && gamePointFor !== serverTeam) breakPointFor = gamePointFor
 
-  const nextGameChangeEnds = !inTiebreak && (games[0] + games[1]) % 2 === 0
+  const nextGameChangeEnds = active && !inTiebreak && (games[0] + games[1]) % 2 === 0
   const startLeft = config.team0Left ?? true
   const team0Left = sideFlips % 2 === 0 ? startLeft : !startLeft
 
@@ -252,7 +264,7 @@ export function derive(config: MatchConfig, log: PointRecord[]): DerivedState {
     serveSide,
     matchOver,
     matchWinner,
-    changeEndsPending,
+    changeEndsPending: active && changeEndsPending,
     gameJustEnded,
     setJustEnded,
     gamePointFor,
@@ -263,4 +275,77 @@ export function derive(config: MatchConfig, log: PointRecord[]): DerivedState {
     nextGameChangeEnds,
     team0Left,
   }
+}
+
+/** 某一分结束后的比分快照（用于历史页显示逐分比分） */
+export interface ScoreSnapshot {
+  sets: [number, number]
+  /** 该分所在盘的局分 */
+  games: [number, number]
+  /** 该分所在局的小分（文字）；该分结束了一局时为 null */
+  points: [string, string] | null
+  inTiebreak: boolean
+  matchOver: boolean
+}
+
+function snapshotOf(d: DerivedState, noAd: boolean): ScoreSnapshot {
+  const sets: [number, number] = [
+    d.setResults.filter((r) => r.winner === 0).length,
+    d.setResults.filter((r) => r.winner === 1).length,
+  ]
+  // 盘刚结束：局分取上一盘的结果（derive 已把当前盘局分归零）
+  const last = d.setJustEnded ? d.setResults[d.setResults.length - 1] : null
+  const games: [number, number] = last ? [last.games[0], last.games[1]] : [d.games[0], d.games[1]]
+  const points: [string, string] | null = d.gameJustEnded
+    ? null
+    : d.inTiebreak
+      ? [String(d.points[0]), String(d.points[1])]
+      : [gameLabel(d.points, 0, noAd), gameLabel(d.points, 1, noAd)]
+  return { sets, games, points, inTiebreak: d.inTiebreak, matchOver: d.matchOver }
+}
+
+/**
+ * 逐分比分：snapshots[i] 是 log[i] 这一分结束后的比分。
+ * 每一分都重放一次 derive，保证与记分牌显示完全一致（n ≤ 数百，O(n²) 可接受）。
+ */
+export function scoreProgression(
+  config: MatchConfig,
+  log: PointRecord[],
+  ended?: MatchEnd
+): ScoreSnapshot[] {
+  const out: ScoreSnapshot[] = []
+  for (let i = 0; i < log.length; i++) {
+    out.push(snapshotOf(derive(config, log.slice(0, i + 1), ended), config.noAd))
+  }
+  return out
+}
+
+/**
+ * 赛制变更后重算每分的 seq / set / game / server / serverPlayer / receiver。
+ * 按新规则比赛若已提前分出胜负，其后的分数会被丢弃（返回 dropped）。
+ */
+export function rebaseLog(
+  config: MatchConfig,
+  log: PointRecord[]
+): { log: PointRecord[]; dropped: number } {
+  const out: PointRecord[] = []
+  let dropped = 0
+  for (let i = 0; i < log.length; i++) {
+    const before = derive(config, out)
+    if (before.matchOver) {
+      dropped = log.length - i
+      break
+    }
+    const pt = log[i]
+    out.push({
+      ...pt,
+      seq: i + 1,
+      set: before.setIdx,
+      game: before.games[0] + before.games[1],
+      server: before.serverTeam,
+      serverPlayer: before.serverPlayerIdx,
+      receiver: (1 - before.serverTeam) as 0 | 1,
+    })
+  }
+  return { log: out, dropped }
 }

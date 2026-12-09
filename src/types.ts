@@ -45,6 +45,14 @@ export interface MatchConfig {
   team0Left?: boolean
 }
 
+/** 提前结束（退赛 / 弃权） */
+export interface MatchEnd {
+  winner: 0 | 1
+  reason: 'retired' | 'default'
+  note?: string
+  ts: number
+}
+
 export interface MatchData {
   version: 1
   config: MatchConfig
@@ -52,6 +60,20 @@ export interface MatchData {
   log: PointRecord[]
   startedAt: number
   finishedAt?: number
+  /** 提前结束信息；存在时比赛即为结束状态 */
+  ended?: MatchEnd
+  /** 计时暂停开始时刻（存在即暂停中） */
+  pausedAt?: number
+  /** 累计已暂停的毫秒数 */
+  pausedTotal?: number
+}
+
+/** 存档条目 */
+export interface ArchiveEntry {
+  id: string
+  name: string
+  savedAt: number
+  data: MatchData
 }
 
 export const END_TYPE_LABELS: Record<EndType, string> = {
@@ -62,4 +84,21 @@ export const END_TYPE_LABELS: Record<EndType, string> = {
   winner: '制胜分',
   unforced_error: '对方非受迫失误',
   forced_error: '对方受迫失误',
+}
+
+export const END_REASON_LABELS: Record<MatchEnd['reason'], string> = {
+  retired: '退赛',
+  default: '弃权',
+}
+
+/** 结束方式是否与「谁得分」矛盾（发球方得分不可能双误，接发方得分不可能 ACE / 发球直得） */
+export function endTypeAllowed(endType: EndType, winnerIsServer: boolean): boolean {
+  if (endType === 'ace' || endType === 'serve_winner') return winnerIsServer
+  if (endType === 'double_fault') return !winnerIsServer
+  return true
+}
+
+/** 把与得分方矛盾的结束方式归为「未标记」，返回原值或 'unknown' */
+export function sanitizeEndType(endType: EndType, winnerIsServer: boolean): EndType {
+  return endTypeAllowed(endType, winnerIsServer) ? endType : 'unknown'
 }

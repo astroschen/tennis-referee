@@ -477,6 +477,10 @@ button {
   font-size: 13px;
 }
 
+.sb-clock.paused {
+  color: var(--accent);
+}
+
 .sb-undo {
   background: var(--surface2);
   border: 1px solid var(--border-strong);
@@ -983,6 +987,11 @@ button {
 }
 
 .history-item {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -991,6 +1000,19 @@ button {
   flex-wrap: wrap;
   gap: 4px 12px;
   font-size: 13px;
+}
+
+.history-item:active {
+  border-color: var(--border-strong);
+  background: var(--surface2);
+}
+
+.hi-score {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hi-seq {
@@ -1029,6 +1051,63 @@ button {
 
 .danger-zone {
   border-color: var(--danger);
+}
+
+.text-input {
+  width: 100%;
+  margin-top: 8px;
+  background: var(--surface2);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  padding: 8px 10px;
+}
+
+.file-input {
+  display: none;
+}
+
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.archive-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.archive-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.archive-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.archive-meta {
+  color: var(--hint);
+  font-size: 12px;
+}
+
+.archive-actions {
+  display: flex;
+  gap: 6px;
 }
 
 /* ============ iPad / 大屏适配 ============ */
