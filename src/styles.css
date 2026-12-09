@@ -735,16 +735,17 @@ button {
   cursor: not-allowed;
 }
 
+/* 按钮底色是各选手的深色（palette.deep），深浅两种主题下都配白字才清晰 */
 .big-label {
   font-size: 17px;
   font-weight: 700;
-  color: var(--text);
+  color: #fff;
 }
 
 .big-sub {
   font-size: 11px;
-  opacity: 0.7;
-  color: var(--text);
+  opacity: 0.78;
+  color: #fff;
 }
 
 /* ============ 标记区 ============ */
