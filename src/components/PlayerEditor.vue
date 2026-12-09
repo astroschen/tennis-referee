@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PALETTE } from '../palette'
+import AvatarPicker from './AvatarPicker.vue'
 
 export interface PlayerDraft {
   name: string
@@ -7,6 +8,7 @@ export interface PlayerDraft {
   traits: string[]
   note: string
   customTrait: string
+  avatar?: string
 }
 
 const props = defineProps<{
@@ -57,6 +59,12 @@ function onKeydown(e: KeyboardEvent) {
     <div class="player-editor-head">
       <span class="team-badge" :class="`t${team}`">{{ teamLabel() }}</span>
     </div>
+    <AvatarPicker
+      :avatar="p.avatar"
+      :name="p.name"
+      :color="p.color"
+      @change="(v) => emit('change', { avatar: v })"
+    />
     <div class="field-row">
       <input
         class="input name-input"

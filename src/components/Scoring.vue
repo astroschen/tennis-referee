@@ -199,6 +199,7 @@ const setDetail = computed(() =>
 interface RowInfo {
   color: { main: string; deep: string }
   avatar: string
+  photo?: string
   name: string
   traits: string
 }
@@ -220,6 +221,7 @@ const rows = computed<RowInfo[]>(() => {
     return {
       color: t === 0 ? c1.value : c2.value,
       avatar: p.name.slice(0, 1),
+      photo: p.avatar,
       name: teamName(data.value.players, t, dbl),
       traits: [...traits, ...(note ? [note] : [])].join(' · '),
     }
@@ -280,7 +282,8 @@ function winnerName(w: 0 | 1): string {
         :style="{ '--tc': row.color.main }"
       >
         <span class="sb-avatar" :style="{ background: row.color.main, color: row.color.deep }">
-          {{ row.avatar }}
+          <img v-if="row.photo" class="sb-avatar-img" :src="row.photo" alt="" />
+          <template v-else>{{ row.avatar }}</template>
         </span>
         <div class="sb-player">
           <div class="sb-name">

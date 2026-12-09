@@ -30,7 +30,7 @@
 
 | 痛点 | 解决方案 |
 | --- | --- |
-| **记不住谁是谁** | 每个选手除名字外可绑定 8 色徽章 + 特征标签（左手拍/戴眼镜/长发/上网型…）+ 备注（红衣、发球上网多）。记分牌与场地图全程用颜色区分对手 |
+| **记不住谁是谁** | 每个选手除名字外可绑定 8 色徽章 + 特征标签（左手拍/戴眼镜/长发/上网型…）+ 备注（红衣、发球上网多）+ **照片头像**（手机直接拍照）。记分牌与场地图全程用颜色区分对手 |
 | **不知道当前状态** | 记分牌下方常驻报分提示：当前发球方、发球区（平分区/占先区，以裁判椅为参照的左区/右区）、局点/盘点/赛点/破发点/决胜分、换边提醒 |
 | **技术统计要靠回忆** | 逐分记录 ACE、双误、发球直得、制胜分、非受迫/受迫失误、一发失误、擦网重发；比赛结束自动聚合为 14 项技术指标 |
 
@@ -45,6 +45,7 @@
 - **占先规则**：占先制（AD） / 无占先（平分决胜一分）
 - **决胜盘格式**：抢七(7分) / 超级抢十(10分) / 长盘(净胜 2 局)；1 盘决胜时同样可选
 - **先发球队** 与 **场地站位**（A 方在左半场或右半场）
+- **选手头像**：为每位选手拍照或从相册选图，照片在浏览器内压缩成 144×144 小图（不保存原图、不带位置信息），记分牌上显示；开赛后也可在更多页更换或删除
 - 三步向导，选手名、颜色、特征一次配齐
 - **开赛后仍可改赛制与先发球方**（更多页）：按新赛制重放已有比分，原比赛自动存档
 
@@ -202,8 +203,10 @@ npm run preview
 ```
 tennis-referee/
 ├── index.html              # 入口 HTML（含 app-version 缓存标记）
-├── vite.config.ts          # Vite 配置（plugin-vue + 局域网 host）
+├── vite.config.ts          # Vite 配置（plugin-vue + 局域网 host + 自动 base）
 ├── tsconfig.json
+├── .github/workflows/
+│   └── deploy.yml          # GitHub Pages 自动构建发布
 ├── public/
 │   ├── manifest.webmanifest# PWA 清单
 │   ├── sw.js               # Service Worker（network-first 导航策略）
@@ -216,11 +219,13 @@ tennis-referee/
 │   ├── engine.ts           # ★ 规则引擎（比分/发球/换边/局点…）
 │   ├── stats.ts            # ★ 统计聚合（14 项指标）
 │   ├── palette.ts          # 8 色选手调色板
+│   ├── avatar.ts           # 头像照片压缩（canvas → 小 JPEG data URL）与校验
 │   ├── speech.ts           # 语音播报封装
 │   ├── styles.css          # 全局样式 + 设计令牌 + 响应式
 │   └── components/
 │       ├── Setup.vue       # 三步赛前向导
-│       ├── PlayerEditor.vue# 选手编辑卡（颜色/特征/备注）
+│       ├── PlayerEditor.vue# 选手编辑卡（颜色/特征/备注/头像）
+│       ├── AvatarPicker.vue# 头像拍照（实时取景）/ 相册 / 删除
 │       ├── Scoring.vue     # 主记分页
 │       ├── Court.vue       # 发球示意图（SVG）
 │       ├── Stats.vue       # 整场统计
@@ -232,7 +237,7 @@ tennis-referee/
     ├── e2e-check.mjs       # 全流程端到端
     ├── doubles-check.mjs   # 双打专项
     ├── compat-check.mjs   # React 版存量数据兼容性
-    ├── features-check.mjs  # 新功能（暂停/存档/改赛制/退赛/历史改标记…）
+    ├── features-check.mjs  # 新功能（暂停/存档/改赛制/退赛/历史改标记/头像/存储提示…）
     └── measure-court.mjs  # 场地图文字溢出测量
 ```
 
@@ -316,7 +321,13 @@ tennis-referee/
     "team0Left": true           // 开赛时 A 方是否在左半场
   },
   "players": [
-    { "name": "甲一", "color": "red", "traits": ["左手拍"], "note": "" }
+    {
+      "name": "甲一",
+      "color": "red",
+      "traits": ["左手拍"],
+      "note": "",
+      "avatar": "data:image/jpeg;base64,/9j/4AAQ…" // 可选：压缩后的头像（约 5–15KB）
+    }
   ],
   "log": [
     {
@@ -347,7 +358,7 @@ tennis-referee/
 }
 ```
 
-> `ended` / `pausedAt` / `pausedTotal` 都是可选字段，React 版与旧版导出的 JSON 没有它们也能正常导入。
+> `ended` / `pausedAt` / `pausedTotal` / `players[].avatar` 都是可选字段，React 版与旧版导出的 JSON 没有它们也能正常导入。
 
 ### 导入规则
 
@@ -355,6 +366,7 @@ tennis-referee/
 - `version` 必须为 `1`
 - `config` 各字段必须类型与取值合法（`setsToWin` 1–5、`gamesPerSet` 1–20、`finalSetFormat` 为三种之一等）
 - `players` 数量必须匹配模式（单打 2 人 / 双打 4 人），颜色必须在 8 色调色板内
+- `avatar` 只接受 `data:image/jpeg|png|webp;base64,…` 且不超过 200 000 字符；格式不对或超限的头像直接丢弃，不影响整份数据导入
 - `log` 中 `winner`、`server` 必须是 0 或 1
 - 校验不通过会给出明确的中文错误提示，不会覆盖当前比赛
 - 导入成功后按赛制重放：若文件中比赛早已分出胜负，多余的分数会被丢弃并在提示里说明
@@ -363,6 +375,8 @@ tennis-referee/
 ### 本地存储
 
 localStorage（key `tennis-referee-v1`）保存当前比赛、界面设置和存档列表。读取时若数据不完全合规，会做宽松清洗后继续使用（尽量不丢比赛）；只有结构完全不对才回退到赛前设置页。
+
+写入失败不再静默忽略：空间不足时页面顶部会出现提示，并自动丢弃最旧的存档后重试；仍失败则提示导出 JSON 备份。
 
 ---
 
@@ -377,7 +391,7 @@ npm run test:engine    # 规则引擎回归
 npm run test:e2e       # 端到端全流程（真实 Chrome）
 npm run test:doubles   # 双打专项
 npm run test:compat    # 存量数据兼容性
-npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标记）
+npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标记/头像）
 ```
 
 > 浏览器类测试（`e2e` / `doubles` / `compat` / `features`）需要先 `npm run dev` 启动开发服务器（端口 5173）。
@@ -392,7 +406,7 @@ npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标
 | `e2e-check` | 三步向导、单打队伍标签、记分、补标记抽屉不自动消失、擦网计数、撤销、14 项统计、逐分历史、导出 JSON 合法性、主题切换、导入往返、刷新持久化、iPad/手机视口 |
 | `doubles-check` | 双打 4 卡布局、A/B 队先发球员选择、双打队名渲染、换边后站位自动交换 |
 | `compat-check` | React 版写入的 localStorage 被 Vue 版正确读取（双打/主题/uiMode/team0Left 全部还原） |
-| `features-check` | 计时暂停、抽屉自动弹出开关、逐分比分、历史页改标记、整场总局数、开赛后改赛制并自动存档、退赛登记与取消、存档恢复、导入校验与文件导入 |
+| `features-check` | 计时暂停、抽屉自动弹出开关、逐分比分、历史页改标记、整场总局数、开赛后改赛制并自动存档、退赛登记与取消、存档恢复、导入校验与文件导入、头像（虚拟摄像头实时拍照 / 相册上传 / 删除 / 刷新保留 / 非法头像被丢弃）、存储空间不足提示 |
 
 测试截图输出到 `screenshots/` 目录。
 
@@ -406,7 +420,22 @@ npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标
 npm run build     # 产物在 dist/
 ```
 
-`dist/` 可直接部署到任何静态服务器。当前 `vite.config.ts` 未设置 `base`（默认根路径 `/`）；若要部署到子路径（如 `https://example.com/tennis/`），需在 `defineConfig` 中加上 `base: '/tennis/'`。
+`dist/` 可直接部署到任何静态服务器。`vite.config.ts` 的 `base` 默认为根路径 `/`；部署到子路径时见下面的 GitHub Pages，或自行在 `defineConfig` 里设置 `base`。
+
+### GitHub Pages（自动部署）
+
+仓库内置 `.github/workflows/deploy.yml`：推送到 `main` 分支后，GitHub Actions 自动构建并发布到 GitHub Pages。
+
+首次使用：
+
+1. 仓库 **Settings → Pages → Build and deployment → Source** 选 **GitHub Actions**
+2. 推送 `main` 分支（或在 Actions 页面手动运行 "Deploy to GitHub Pages"）
+3. 发布后访问 `https://<用户名>.github.io/<仓库名>/`
+
+构建时 `vite.config.ts` 检测到 `GITHUB_ACTIONS=true`，自动把 `base` 设为 `/<仓库名>/`，项目页（子路径）下 JS / CSS / Service Worker 的路径才正确；本地开发与自动化测试仍是根路径，行为不变。
+
+> 免费版 GitHub Pages 要求仓库为**公开**；私有仓库需要 GitHub Pro 及以上。
+> 数据按站点源隔离：`localhost` 与 `github.io` 的 localStorage 不互通，换地址后要用「导出 / 导入 JSON」搬运比赛。
 
 ### 局域网使用（裁判台/iPad）
 
@@ -436,6 +465,12 @@ Android Chrome：菜单 → 安装应用
 
 **Q：导入 / 改赛制 / 开始新比赛后，原来的比赛去哪了？**
 只要当前比赛已有分数，这些操作都会先把它自动存入「更多页 → 存档」，可以随时恢复、导出或删除（最多保留 50 场）。
+
+**Q：手机上点「拍照」打不开摄像头？**
+浏览器规定摄像头只能在安全上下文（HTTPS 或 localhost）使用。用局域网 IP 的 `http://192.168.x.x:5173` 访问时实时取景不可用，App 会自动退回系统相机（仍可拍照或从相册选）。需要实时取景请用 GitHub Pages 的 HTTPS 地址。
+
+**Q：头像会占多少空间？照片安全吗？**
+照片在浏览器里被裁成 144×144 的 JPEG（每张约 5–15KB），不保存原图，重编码也会去掉 EXIF（拍摄时间、位置）。照片只存在本机浏览器，不会上传；导出 / 存档的 JSON 里会带上它。
 
 **Q：语音不播报？**
 浏览器需要授权语音合成；部分浏览器要求用户先有交互才能播放。检查「更多页 → 辅助功能 → 语音报分」已开启。

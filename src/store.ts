@@ -13,6 +13,7 @@ import { sanitizeEndType } from './types'
 import { derive, rebaseLog, scoreCallText } from './engine'
 import { computeStats } from './stats'
 import { PALETTE } from './palette'
+import { sanitizeAvatar } from './avatar'
 import { speak } from './speech'
 
 export type Page = 'scoring' | 'stats' | 'history' | 'more'
@@ -124,7 +125,14 @@ function validatePlayers(players: any, doubles: boolean): Validated<Player[]> {
     }
     // 软字段：格式不对就清洗掉，不因此拒绝整份数据
     const traits = Array.isArray(p.traits) ? p.traits.filter((t: unknown) => typeof t === 'string') : []
-    out.push({ name: p.name, color: p.color, traits, note: typeof p.note === 'string' ? p.note : '' })
+    const avatar = sanitizeAvatar(p.avatar)
+    out.push({
+      name: p.name,
+      color: p.color,
+      traits,
+      note: typeof p.note === 'string' ? p.note : '',
+      ...(avatar ? { avatar } : {}),
+    })
   }
   return { ok: true, value: out }
 }
@@ -229,6 +237,7 @@ function loosenStored(d: any): MatchData | null {
       color: typeof p.color === 'string' ? p.color : 'red',
       traits: Array.isArray(p.traits) ? p.traits.filter((t: unknown) => typeof t === 'string') : [],
       note: typeof p.note === 'string' ? p.note : '',
+      ...(sanitizeAvatar(p.avatar) ? { avatar: sanitizeAvatar(p.avatar) } : {}),
     })
   }
   if (!Array.isArray(d.log)) return null
@@ -569,27 +578,81 @@ export const useStore = defineStore('tennis-referee', () => {
     autoSheet.value = v
   }
 
+  /** 设置 / 清除某位选手的头像（index 为 players 数组下标） */
+  function setPlayerAvatar(index: number, avatar: string | undefined) {
+    const cur = data.value
+    if (!cur || !Number.isInteger(index) || index < 0 || index >= cur.players.length) return
+    const clean = sanitizeAvatar(avatar)
+    if (clean === cur.players[index].avatar) return
+    data.value = {
+      ...cur,
+      players: cur.players.map((p, i) => {
+        if (i !== index) return p
+        const next = { ...p }
+        if (clean) next.avatar = clean
+        else delete next.avatar
+        return next
+      }),
+    }
+  }
+
+  // 本地存储写入失败时的提示（App 顶部展示），成功后不会自动清除，12 秒后消失
+  const storageWarning = ref<string | null>(null)
+  let warnTimer = 0
+  function warnStorage(text: string) {
+    storageWarning.value = text
+    window.clearTimeout(warnTimer)
+    warnTimer = window.setTimeout(() => (storageWarning.value = null), 12000)
+  }
+
+  function isQuotaError(e: unknown): boolean {
+    return (
+      e instanceof DOMException &&
+      (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22)
+    )
+  }
+
   // 持久化写入（与 zustand persist 同 key 同字段，保证旧数据可继续读取）
+  function writePersisted(list: ArchiveEntry[]) {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        state: {
+          data: data.value,
+          uiMode: uiMode.value,
+          speechOn: speechOn.value,
+          theme: theme.value,
+          autoSheet: autoSheet.value,
+          archive: list,
+        },
+        version: 1,
+      })
+    )
+  }
+
   watch(
     [data, uiMode, speechOn, theme, autoSheet, archive],
     () => {
       try {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({
-            state: {
-              data: data.value,
-              uiMode: uiMode.value,
-              speechOn: speechOn.value,
-              theme: theme.value,
-              autoSheet: autoSheet.value,
-              archive: archive.value,
-            },
-            version: 1,
-          })
+        writePersisted(archive.value)
+      } catch (e) {
+        if (isQuotaError(e) && archive.value.length > 0) {
+          // 空间不足：丢弃最旧的 5 条存档后重试（头像照片最占空间）
+          const kept = archive.value.slice(0, Math.max(0, archive.value.length - 5))
+          try {
+            writePersisted(kept)
+            archive.value = kept
+            warnStorage('本地存储空间不足，已自动清理最旧的存档')
+            return
+          } catch {
+            /* 重试仍失败，继续走下面的通用提示 */
+          }
+        }
+        warnStorage(
+          isQuotaError(e)
+            ? '本地存储空间不足，最新比分可能没有保存，请导出 JSON 备份或删除旧存档'
+            : '本地存储不可用（可能是隐私模式），最新比分不会保存'
         )
-      } catch {
-        /* 存储不可用时静默忽略（隐私模式等） */
       }
     },
     { deep: true }
@@ -603,6 +666,7 @@ export const useStore = defineStore('tennis-referee', () => {
     autoSheet,
     archive,
     page,
+    storageWarning,
     derived,
     stats,
     startMatch,
@@ -627,5 +691,6 @@ export const useStore = defineStore('tennis-referee', () => {
     setSpeech,
     setTheme,
     setAutoSheet,
+    setPlayerAvatar,
   }
 })

@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useStore, matchTitle } from '../store'
 import { END_REASON_LABELS, type MatchConfig, type MatchEnd } from '../types'
+import AvatarPicker from './AvatarPicker.vue'
 
 const store = useStore()
 const data = computed(() => store.data!)
@@ -224,6 +225,20 @@ function fmtTime(ts: number): string {
         />
       </label>
       <p class="hint">数据会自动暂存在本浏览器（localStorage），刷新不丢失；可随时导出 JSON 自行保存。</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">选手头像</div>
+      <div v-for="(p, i) in data.players" :key="i" class="avatar-row">
+        <span class="avatar-row-name">{{ p.name }}</span>
+        <AvatarPicker
+          :avatar="p.avatar"
+          :name="p.name"
+          :color="p.color"
+          @change="(v) => store.setPlayerAvatar(i, v)"
+        />
+      </div>
+      <p class="hint">照片会压缩成小图，只保存在本机浏览器，并随导出 / 存档的比赛数据一起保存。</p>
     </div>
 
     <div class="card">

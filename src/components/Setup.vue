@@ -55,6 +55,7 @@ function start() {
     color: p.color,
     traits: p.traits,
     note: p.note.trim(),
+    ...(p.avatar ? { avatar: p.avatar } : {}),
   }))
   store.startMatch(
     {

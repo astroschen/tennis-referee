@@ -5,6 +5,8 @@ export interface Player {
   color: string
   traits: string[]
   note: string
+  /** 选手头像：浏览器内压缩后的 JPEG data URL（见 avatar.ts），旧数据没有此字段 */
+  avatar?: string
 }
 
 export type EndType =

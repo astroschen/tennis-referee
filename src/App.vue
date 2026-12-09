@@ -18,6 +18,7 @@ watchEffect(() => {
 <template>
   <Setup v-if="!store.data" />
   <div v-else class="app">
+    <div v-if="store.storageWarning" class="storage-warning">{{ store.storageWarning }}</div>
     <div class="app-body">
       <Scoring v-if="store.page === 'scoring'" />
       <Stats v-else-if="store.page === 'stats'" />

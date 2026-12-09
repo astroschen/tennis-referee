@@ -1,7 +1,8 @@
 /**
  * 新功能真实浏览器验证（puppeteer-core + 系统 Chrome）
  * 覆盖：计时暂停、得分后自动弹抽屉开关、逐分比分、历史改标记、统计总局数、
- *       开赛后改赛制、提前结束（退赛）、存档恢复、导入校验与文件导入
+ *       开赛后改赛制、提前结束（退赛）、存档恢复、导入校验与文件导入、
+ *       选手头像（拍照 / 相册 / 删除 / 持久化 / 非法头像被丢弃）、本地存储写入失败提示
  */
 import puppeteer from 'puppeteer-core'
 import fs from 'node:fs'
@@ -17,7 +18,13 @@ const errors = []
 const browser = await puppeteer.launch({
   executablePath: CHROME,
   headless: 'new',
-  args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  args: [
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    // 用虚拟摄像头与自动授权，测试实时取景拍照（无需真实摄像头）
+    '--use-fake-ui-for-media-stream',
+    '--use-fake-device-for-media-stream',
+  ],
 })
 const page = await browser.newPage()
 await page.setViewport({ width: 1024, height: 900, deviceScaleFactor: 1 })
@@ -72,10 +79,70 @@ await sleep(400)
 const nameInputs = await page.$$('.player-editor .name-input')
 await nameInputs[0].type('林佳宏')
 await nameInputs[1].type('张伟')
+
+console.log('▶ 选手头像：拍照（实时取景）与从相册选')
+const editorCount = await page.evaluate(() => document.querySelectorAll('.player-editor').length)
+check('设置页每位选手都有头像入口', editorCount === 2, String(editorCount))
+
+// 非安全上下文（局域网 IP 的 http 访问）下浏览器禁用摄像头，应退回系统相机。
+// isSecureContext 是 window 自己的访问器属性，描述符无法跨 evaluate 传递，暂存在页面里再原样恢复。
+await page.evaluate(() => {
+  window.__secureDesc = Object.getOwnPropertyDescriptor(window, 'isSecureContext')
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, get: () => false })
+})
+const [chooser] = await Promise.all([
+  page.waitForFileChooser({ timeout: 5000 }).catch(() => null),
+  page.click('.player-editor .ap-open-camera'),
+])
+check('非安全上下文退回系统相机（弹出文件选择）', !!chooser)
+if (chooser) await chooser.cancel()
+await page.evaluate(() => {
+  if (window.__secureDesc) Object.defineProperty(window, 'isSecureContext', window.__secureDesc)
+  delete window.__secureDesc
+})
+check(
+  '测试后安全上下文已恢复',
+  (await page.evaluate(() => window.isSecureContext === true))
+)
+await sleep(200)
+
+await page.click('.player-editor .ap-open-camera')
+await page.waitForSelector('.ap-video')
+await page.waitForFunction(() => {
+  const v = document.querySelector('.ap-video')
+  const btn = document.querySelector('.ap-capture')
+  return !!v && v.videoWidth > 0 && !!btn && !btn.disabled
+})
+await clickText('拍照', '.sheet .ap-capture')
+check('截图后面板关闭', (await sheetOpen()) === false)
+const camAvatar = await page.evaluate(
+  () => document.querySelectorAll('.player-editor')[0].querySelector('.ap-img')?.getAttribute('src') ?? null
+)
+check('拍照得到 JPEG 头像', !!camAvatar && camAvatar.startsWith('data:image/jpeg;base64,'))
+check('头像已压缩到目标大小内', !!camAvatar && camAvatar.length <= 48000, String(camAvatar?.length))
+
+const PNG_1PX =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const pngFile = path.join(os.tmpdir(), 'tennis-avatar-test.png')
+fs.writeFileSync(pngFile, Buffer.from(PNG_1PX, 'base64'))
+const galleries = await page.$$('.player-editor .ap-file-gallery')
+await galleries[1].uploadFile(pngFile)
+await page.waitForFunction(() => !!document.querySelectorAll('.player-editor')[1].querySelector('.ap-img'))
+const fileAvatar = await page.evaluate(
+  () => document.querySelectorAll('.player-editor')[1].querySelector('.ap-img')?.getAttribute('src') ?? null
+)
+check('从相册选得到 JPEG 头像', !!fileAvatar && fileAvatar.startsWith('data:image/jpeg;base64,'))
+fs.rmSync(pngFile, { force: true })
+
 await clickText('下一步')
 await clickText('下一步')
 await clickText('开始比赛')
 await sleep(300)
+
+const sbAvatars = await page.evaluate(() =>
+  [...document.querySelectorAll('.sb-avatar-img')].map((e) => e.getAttribute('src') ?? '')
+)
+check('记分牌显示两位选手的头像', sbAvatars.length === 2, String(sbAvatars.length))
 
 console.log('▶ 计时暂停')
 await clickText('暂停计时')
@@ -215,6 +282,72 @@ const kept = await page.evaluate(() => document.querySelectorAll('.history-item'
 await nav('历史')
 const kept2 = await page.evaluate(() => document.querySelectorAll('.history-item').length)
 check('刷新后仍是 6 分', kept2 === 6, `${kept} / ${kept2}`)
+
+console.log('▶ 头像：刷新后仍在、删除、导入非法头像被丢弃')
+await nav('记分')
+check('刷新后头像仍在', (await page.evaluate(() => document.querySelectorAll('.sb-avatar-img').length)) === 2)
+await nav('更多')
+await page.click('.avatar-row .ap-remove')
+await sleep(200)
+await nav('记分')
+check(
+  '删除后记分牌只剩 1 张头像',
+  (await page.evaluate(() => document.querySelectorAll('.sb-avatar-img').length)) === 1
+)
+await page.reload({ waitUntil: 'networkidle0' })
+await sleep(400)
+check(
+  '刷新后删除结果保留',
+  (await page.evaluate(() => document.querySelectorAll('.sb-avatar-img').length)) === 1
+)
+
+await nav('更多')
+const raw = await page.evaluate(() => document.querySelector('#export-ta').value)
+const bad = JSON.parse(raw)
+bad.players[0].avatar = 'javascript:alert(1)'
+// 合法头像（纯色 JPEG）的 base64 里本来就可能有很长的连续 A，所以超限头像里放一个固定标记来识别
+bad.players[1].avatar = 'data:image/jpeg;base64,' + 'A'.repeat(100) + 'ZmFrZQ' + 'B'.repeat(299900)
+await page.evaluate((txt) => {
+  const el = document.querySelectorAll('.more-page .textarea')[1]
+  el.value = txt
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}, JSON.stringify(bad))
+await clickText('导入并恢复')
+await sleep(1200)
+const afterBad = await page.evaluate(() => ({
+  imgs: document.querySelectorAll('.sb-avatar-img').length,
+  stored: localStorage.getItem('tennis-referee-v1') ?? '',
+}))
+check('非法 / 超限头像被丢弃，不显示', afterBad.imgs === 0, String(afterBad.imgs))
+const leaked = afterBad.stored.includes('javascript:')
+  ? 'javascript:'
+  : afterBad.stored.includes('ZmFrZQ')
+    ? '超长 base64'
+    : ''
+check('非法头像不写入本地存储', leaked === '', leaked || `存储大小 ${afterBad.stored.length}`)
+
+console.log('▶ 本地存储空间不足时的提示')
+await nav('更多')
+const archivesBefore = await archiveCount()
+// 只有「带存档」的写入才抛配额错误：第一次写入失败后应丢弃最旧存档重试成功
+await page.evaluate(() => {
+  window.__origSetItem = Storage.prototype.setItem
+  Storage.prototype.setItem = function (k, v) {
+    if (String(v).includes('"archive":[{')) throw new DOMException('full', 'QuotaExceededError')
+    return window.__origSetItem.call(this, k, v)
+  }
+})
+await clickText('把当前比赛存入存档')
+await sleep(200)
+const quotaWarn = await textOf('.storage-warning')
+check('空间不足时显示提示而不是静默失败', !!quotaWarn && quotaWarn.includes('空间不足'), quotaWarn ?? '')
+check('空间不足时自动清理旧存档', archivesBefore > 0 && (await archiveCount()) === 0, String(archivesBefore))
+await page.evaluate(() => {
+  Storage.prototype.setItem = window.__origSetItem
+})
+await clickText('把当前比赛存入存档')
+await sleep(200)
+check('恢复写入后存档正常保存', (await archiveCount()) === 1)
 
 await browser.close()
 console.log('\n' + '='.repeat(50))
