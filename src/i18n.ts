@@ -1,0 +1,817 @@
+/**
+ * 中英文界面文案。
+ *
+ * - 所有界面文字都走 t(key, params)；切换语言时凡是调用过 t() 的 computed / 模板都会自动重算。
+ * - 默认中文（与旧版本行为一致）；语言选择由 store 持久化到 localStorage。
+ * - 选手姓名、备注、自定义特征属于用户数据，不翻译；预设特征按中文原文存储，显示时再翻译。
+ */
+import { ref } from 'vue'
+import type { EndType, MatchConfig, MatchEnd, Mode } from './types'
+import { ZH_CALL_LABELS, type CallLabels } from './engine'
+
+export type Lang = 'zh' | 'en'
+
+const zh = {
+  // 通用
+  'common.player': '选手',
+  'common.sep': ' ｜ ',
+  'common.cancel': '取消',
+  'common.done': '完成',
+
+  'app.title': '网球裁判记分',
+
+  // 底部导航
+  'nav.scoring': '记分',
+  'nav.stats': '统计',
+  'nav.history': '历史',
+  'nav.more': '更多',
+
+  'mode.singles': '单打',
+  'mode.doubles': '双打',
+
+  // 队伍 / 选手
+  'team.side': '{team} 方',
+  'team.team': '{team} 队',
+  'team.teamPlayer': '{team}队 {n}',
+  'team.teamPlayerShort': '{team}队{n}',
+
+  // 赛制
+  'format.sets': '{bestOf} 盘 {setsToWin} 胜',
+  'format.ad': '占先制',
+  'format.noAd': '无占先',
+  'format.setsLabel': '盘制',
+  'format.set1': '1 盘决胜',
+  'format.set2': '3 盘 2 胜',
+  'format.set3': '5 盘 3 胜',
+  'format.gamesLabel': '每盘局数',
+  'format.gamesLabelTb': '每盘局数（{n}-{n} 时进入抢七）',
+  'format.first4': '先胜 4 局',
+  'format.first6': '先胜 6 局',
+  'format.adLabel': '占先规则',
+  'format.adLong': '占先制（AD）',
+  'format.noAdShort': '无占先',
+  'format.noAdLong': '无占先（平分决胜一分）',
+  'format.finalLabel': '决胜盘格式',
+  'format.finalOnly': '（本场唯一一盘）',
+  'format.tb': '抢七',
+  'format.tb7': '抢七（7 分）',
+  'format.superTb': '超级抢十',
+  'format.superTb10': '超级抢十（10 分）',
+  'format.long': '长盘',
+  'format.long2': '长盘（净胜 2 局）',
+  'format.firstServer': '先发球方',
+  'format.firstServerTeamA': 'A 队先发球员',
+  'format.firstServerTeamB': 'B 队先发球员',
+  'format.apply': '应用赛制',
+  'format.configTitle': '赛制与发球（开赛后可改）',
+  'format.configHint':
+    '修改后会按新赛制重放已有比分（发球方、局数、盘数重新计算）。已有分数时，原比赛会先自动存入存档；如果按新赛制比赛已经分出胜负，多余的分数会被丢弃。单打 / 双打不能在这里改。',
+  'format.updated': '赛制已更新',
+  'format.updateFailed': '赛制更新失败',
+  'format.archived': '原比赛已自动存档',
+  'format.dropped': '按新赛制比赛提前结束，丢弃了最后 {n} 分',
+
+  // 结束方式（完整名称 / 标记按钮上的短名称）
+  'end.unknown': '未标记',
+  'end.ace': 'ACE',
+  'end.double_fault': '双误',
+  'end.serve_winner': '发球直得',
+  'end.winner': '制胜分',
+  'end.unforced_error': '对方非受迫失误',
+  'end.forced_error': '对方受迫失误',
+  'chip.unknown': '未标记',
+  'chip.ace': 'ACE',
+  'chip.double_fault': '双误',
+  'chip.serve_winner': '发球直得',
+  'chip.winner': '制胜分',
+  'chip.unforced_error': '对手非受迫',
+  'chip.forced_error': '对手受迫',
+  'chip.clear': '清除标记',
+
+  'reason.retired': '退赛',
+  'reason.default': '弃权',
+
+  // 调色板
+  'color.red': '红',
+  'color.blue': '蓝',
+  'color.green': '绿',
+  'color.amber': '橙',
+  'color.purple': '紫',
+  'color.teal': '青',
+  'color.pink': '粉',
+  'color.gray': '灰',
+
+  // 语音播报
+  'speech.matchOver': '比赛结束，{name}获胜',
+
+  // 记分页
+  'scoring.clockTitle': '比赛用时（暂停时间不计入）',
+  'scoring.pause': '暂停计时',
+  'scoring.resume': '继续计时',
+  'scoring.undo': '撤销一分',
+  'scoring.colSets': '盘',
+  'scoring.colGames': '局',
+  'scoring.colPoints': '分',
+  'scoring.serving': '发球',
+  'scoring.deuceCourt': '平分区',
+  'scoring.adCourt': '占先区',
+  'scoring.left': '左区',
+  'scoring.right': '右区',
+  'scoring.sideNote': '（{side}，以裁判椅为参照）',
+  'scoring.pointBtn': '{name} 得分',
+  'scoring.subQuick': '点击后可补细分标记',
+  'scoring.subDetailed': '点击后选择该分细节',
+  'scoring.tagLast': '标记上一分',
+  'scoring.tagTarget': '第 {seq} 分 · {name} 得分 · 当前：{endType}',
+  'scoring.firstServeFault': '一发失误',
+  'scoring.firstServeIn': '一发进球',
+  'scoring.lets': '擦网×{n}',
+  'scoring.tagEmpty': '暂无得分记录，先点上方大按钮记分',
+  'scoring.chipsHint': '得分方式（以得分方视角标记这一分如何结束）',
+  'scoring.letPlus': '擦网 +1',
+  'scoring.chipsHint2': '下面两项是发球事件，同样记录到上一分',
+  'scoring.thisGame': '本局',
+  'scoring.noRecord': '暂无记录',
+  'scoring.wonShort': '得分',
+  'scoring.miniFirstServe': '一发成功率',
+  'scoring.miniAceDf': 'ACE / 双误',
+  'scoring.miniWinErr': '制胜 / 失误',
+
+  // 提示条
+  'alert.matchOver': '比赛结束 · {name} 获胜',
+  'alert.matchOverHow': '（{reason}{note}）',
+  'alert.note': '：{note}',
+  'alert.changeEnds': '请换边（场地图站位已交换）',
+  'alert.changeEndsTb': '（抢七每 6 分换边）',
+  'alert.matchPoint': '赛点 · {name}',
+  'alert.setPoint': '盘点 · {name}',
+  'alert.breakPoint': '破发点 · {name}',
+  'alert.decidingPoint': '决胜分（平分决胜一分）',
+  'alert.gamePoint': '局点 · {name}',
+  'alert.tbPoint': '抢七第 {n} 分',
+  'alert.nextChangeEnds': '下一局结束后换边',
+  'alert.paused': '计时已暂停',
+
+  // 补标记抽屉
+  'supp.title': '补充标记 · 第 {seq} 分（{name} 得分）',
+  'supp.note': '所有标记都作用于刚才这一分，以得分方视角记录，选完点「完成」收起。',
+  'supp.howLabel': '得分方式（这一分如何结束）',
+  'supp.serveLabel': '发球事件（这一分的发球过程）',
+  'supp.letPlus': '擦网重发 +1（当前 {n}）',
+  'supp.fix': '纠正',
+  'supp.undoPoint': '撤销本分',
+
+  // 详细模式草稿抽屉
+  'draft.title': '记一分 · {name}得分',
+  'draft.serveLabel': '发球（{name}发球）',
+  'draft.secondIn': '二发进球',
+  'draft.secondFault': '二发失误（双误）',
+  'draft.secondFaultTitle': '发球方得分，不可能是双误',
+  'draft.howLabel': '该分结束方式',
+  'draft.confirm': '确认记录',
+  'draft.speechNote': '记录后自动语音报分',
+
+  // 场地图
+  'court.aria': '发球示意图：{side}发球，高亮对角接发区',
+  'court.sideDeuce': '平分区',
+  'court.sideAd': '占先区',
+  'court.serviceBox': '接发区',
+  'court.server': '发球位',
+  'court.umpire': '裁判椅',
+  'court.legend1': '平分区 = 发球员右手边 · 虚线 = 发球方向',
+  'court.legend2': '圆点色 = 发球方 · 色块色 = 接发方 · 左右区以裁判椅为参照',
+
+  // 统计页
+  'stats.title': '整场统计',
+  'stats.points': '共 {n} 分',
+  'stats.finished': '已结束',
+  'stats.inProgress': '进行中',
+  'stats.setScores': '各盘比分',
+  'stats.setN': '第 {n} 盘',
+  'stats.tb': '（抢七 {a}-{b}）',
+  'stats.won': '{name} 胜',
+  'stats.m.points': '总得分',
+  'stats.m.games': '局数',
+  'stats.m.sets': '盘数',
+  'stats.m.firstIn': '一发成功率',
+  'stats.m.firstWon': '一发得分率',
+  'stats.m.secondWon': '二发得分率',
+  'stats.m.ace': 'ACE',
+  'stats.m.df': '双误',
+  'stats.m.sw': '发球直得',
+  'stats.m.winners': '制胜分',
+  'stats.m.ue': '非受迫失误',
+  'stats.m.fe': '受迫失误',
+  'stats.m.hold': '发球局保发',
+  'stats.m.bp': '破发点转化',
+  'stats.empty': '还没有记录任何一分，先去记分页开始吧。',
+
+  // 历史页
+  'history.title': '逐分历史',
+  'history.meta': '共 {n} 分 · 从新到旧 · 点任意一条可修改标记',
+  'history.empty': '暂无记录。',
+  'history.setGame': '第{set}盘 第{game}局',
+  'history.serving': '{name}发球',
+  'history.scoreGameOver': '盘 {sets} · 局 {games} · 本局结束',
+  'history.scoreTb': '盘 {sets} · 局 {games} · 抢七 {pts}',
+  'history.scorePts': '盘 {sets} · 局 {games} · 分 {pts}',
+  'history.matchOver': '比赛已结束，{name} 获胜。',
+  'history.editTitle': '修改第 {seq} 分 · {name} 得分',
+  'history.editNote':
+    '只能改这一分的标记（结束方式 / 发球事件），得分方和顺序不能改；改错了请到「更多」撤销或清空。',
+  'history.howLabel': '得分方式（以得分方视角）',
+  'history.serveLabel': '发球事件',
+  'history.clearLets': '擦网清零',
+
+  // 更多页
+  'more.title': '设置与数据',
+  'more.modeTitle': '记分模式',
+  'more.modeQuick': '快速模式（先记分后补标记）',
+  'more.modeDetailed': '详细模式（每分先选细节）',
+  'more.extras': '辅助功能',
+  'more.langLabel': '语言',
+  'more.speech': '语音报分（每分结束后朗读比分）',
+  'more.light': '浅色模式（户外阳光下更清晰）',
+  'more.autoSheet': '得分后自动弹出补标记抽屉（快速模式）',
+  'more.autoHint':
+    '数据会自动暂存在本浏览器（localStorage），刷新不丢失；可随时导出 JSON 自行保存。',
+  'more.avatarTitle': '选手头像',
+  'more.avatarHint':
+    '照片会压缩成小图，只保存在本机浏览器，并随导出 / 存档的比赛数据一起保存。',
+  'more.earlyTitle': '提前结束（退赛 / 弃权）',
+  'more.earlyRecorded': '本场已登记为{reason}，{name} 一方获胜。',
+  'more.earlyNote': '备注：{note}',
+  'more.earlyCancel': '取消提前结束，继续比赛',
+  'more.earlyWinner': '获胜方',
+  'more.earlyReason': '原因',
+  'more.oppRetired': '对手退赛',
+  'more.oppDefault': '对手弃权',
+  'more.earlyNotePlaceholder': '备注（可选，如：第二盘 3-4 时因伤退赛）',
+  'more.earlyRecord': '登记提前结束',
+  'more.earlyNotNeeded': '比赛已正常结束，无需登记。',
+  'more.earlyDone': '已登记提前结束；点「撤销一分」或下面的按钮可以取消',
+  'more.earlyCleared': '已取消提前结束，比赛继续',
+  'more.exportTitle': '导出比赛数据',
+  'more.copy': '复制 JSON',
+  'more.download': '下载 .json 文件',
+  'more.copied': '已复制到剪贴板',
+  'more.copiedCompat': '已复制（兼容模式）',
+  'more.copyFailed': '复制失败，请手动全选复制',
+  'more.importTitle': '导入比赛数据',
+  'more.importPlaceholder': '粘贴之前导出的 JSON 文本，或用下面的按钮选择 .json 文件',
+  'more.importBtn': '导入并恢复',
+  'more.importFile': '选择 .json 文件',
+  'more.importHint':
+    '导入会覆盖当前比赛；当前比赛已有分数时会先自动存入存档，不会直接丢失。格式不对的数据会被拒绝并说明原因。',
+  'more.importOk': '导入成功，已恢复比赛{extra}，正在跳转到记分页…',
+  'more.importArchived': '（原比赛已自动存档）',
+  'more.importDropped': '，丢弃 {n} 分多余记录',
+  'more.importFailed': '导入失败',
+  'more.fileLoaded': '已读取文件 {name}，确认内容后点「导入并恢复」',
+  'more.fileFailed': '读取文件失败',
+  'more.archiveTitle': '存档（{n} / 50）',
+  'more.archiveSave': '把当前比赛存入存档',
+  'more.archiveEmpty':
+    '还没有存档。开始新比赛、导入、恢复存档或改赛制时，当前比赛都会自动存一份到这里。',
+  'more.archiveMeta': '{time} · {mode} · {n} 分{ended}',
+  'more.archiveEarly': ' · 提前结束',
+  'more.restore': '恢复',
+  'more.export': '导出',
+  'more.delete': '删除',
+  'more.archived': '已存入存档',
+  'more.archiveNone': '没有可存档的比赛',
+  'more.archiveDeleted': '已删除存档',
+  'more.actionsTitle': '比赛操作',
+  'more.undoEarly': '撤销提前结束',
+  'more.undoLast': '撤销最近一分',
+  'more.clearConfirm': '确认清空比分',
+  'more.clear': '清空比分（保留选手与赛制）',
+  'more.newMatch': '开始新比赛',
+  'more.newMatchHint': '「开始新比赛」会把当前比赛存入存档，然后回到选手设置页。',
+  'more.newMatchConfirm':
+    '确定开始新比赛吗？当前比赛会自动存入存档，之后可在「存档」里恢复。',
+
+  // 赛前设置
+  'setup.step1': '1 选手',
+  'setup.step2': '2 赛制',
+  'setup.step3': '3 开赛',
+  'setup.defaultPlayer': '选手{n}',
+  'setup.whoServes': '谁先发球',
+  'setup.whoServesTeamA': '（A 队）',
+  'setup.firstServerTeamA': 'A 队先发球的选手',
+  'setup.firstServerTeamB': 'B 队先发球的选手',
+  'setup.sidesLabel': '场地站位（示意图视角，换边后自动交换）',
+  'setup.sideLeft': '{name} 在左半场',
+  'setup.sideRight': '{name} 在右半场',
+  'setup.hint':
+    '提示：记分中可随时点「撤销一分」纠正误操作；换边、发球方、局点等状态会自动提示，场地图会随换边自动交换站位。',
+  'setup.back': '上一步',
+  'setup.next': '下一步',
+  'setup.start': '开始比赛',
+
+  // 选手编辑
+  'editor.namePlaceholder': '输入名字',
+  'editor.customPlaceholder': '自定义特征，回车添加',
+  'editor.add': '添加',
+  'editor.notePlaceholder': '备注（选填），如：红衣、发球上网多',
+
+  // 头像
+  'avatar.take': '拍照',
+  'avatar.gallery': '从相册选',
+  'avatar.remove': '删除',
+  'avatar.hint': '照片只存在本机浏览器，会随比赛数据一起导出',
+  'avatar.flip': '切换镜头',
+  'avatar.errDenied': '未获得摄像头权限，请在浏览器地址栏允许访问摄像头',
+  'avatar.errNotFound': '未检测到摄像头',
+  'avatar.errOpen': '无法打开摄像头，可改用「从相册选」',
+  'avatar.errCapture': '截图失败',
+  'avatar.errRead': '读取图片失败',
+  'avatar.errNoCanvas': '当前浏览器不支持图片处理',
+  'avatar.errNotImage': '请选择图片文件',
+  'avatar.errBadImage': '无法读取这张图片，请换一张 JPG 或 PNG',
+  'avatar.errNotReady': '摄像头画面尚未就绪',
+
+  // 本地存储提示
+  'storage.quotaCleaned': '本地存储空间不足，已自动清理最旧的存档',
+  'storage.quota': '本地存储空间不足，最新比分可能没有保存，请导出 JSON 备份或删除旧存档',
+  'storage.unavailable': '本地存储不可用（可能是隐私模式），最新比分不会保存',
+
+  // 数据校验 / 导入错误
+  'err.noConfig': '缺少 config 字段',
+  'err.mode': 'config.mode 必须是 singles 或 doubles',
+  'err.setsToWin': 'config.setsToWin 必须是 1–5 的整数',
+  'err.gamesPerSet': 'config.gamesPerSet 必须是 1–20 的整数',
+  'err.noAd': 'config.noAd 必须是布尔值',
+  'err.finalSetFormat': 'config.finalSetFormat 必须是 tiebreak / super_tb / long',
+  'err.firstServer': 'config.firstServer 必须是 0 或 1',
+  'err.firstServerPlayer': 'config.firstServerPlayer 必须是 [0|1, 0|1]',
+  'err.team0Left': 'config.team0Left 必须是布尔值',
+  'err.noPlayers': '缺少 players 字段',
+  'err.playerCount': '选手数量应为 {want} 人，当前 {got} 人',
+  'err.playerName': '第 {n} 位选手缺少 name',
+  'err.playerColor': '第 {n} 位选手的颜色「{color}」不在调色板中',
+  'err.noLog': '缺少 log 字段',
+  'err.logItem': 'log 第 {n} 条不是对象',
+  'err.logWinner': 'log 第 {n} 条的 winner 值非法',
+  'err.logServer': 'log 第 {n} 条的 server 值非法',
+  'err.endedFormat': 'ended 字段格式非法',
+  'err.endedWinner': 'ended.winner 必须是 0 或 1',
+  'err.endedReason': 'ended.reason 必须是 retired 或 default',
+  'err.empty': '数据为空',
+  'err.version': '数据格式或版本不支持（需要 version 1）',
+  'err.json': 'JSON 解析失败，请检查文本内容',
+  'err.noMatch': '当前没有比赛',
+} as const
+
+export type MessageKey = keyof typeof zh
+
+const en: Record<MessageKey, string> = {
+  'common.player': 'Player',
+  'common.sep': ' | ',
+  'common.cancel': 'Cancel',
+  'common.done': 'Done',
+
+  'app.title': 'Tennis Referee',
+
+  'nav.scoring': 'Scoring',
+  'nav.stats': 'Stats',
+  'nav.history': 'History',
+  'nav.more': 'More',
+
+  'mode.singles': 'Singles',
+  'mode.doubles': 'Doubles',
+
+  'team.side': 'Side {team}',
+  'team.team': 'Team {team}',
+  'team.teamPlayer': 'Team {team} · {n}',
+  'team.teamPlayerShort': '{team}{n}',
+
+  'format.sets': 'Best of {bestOf}',
+  'format.ad': 'Advantage',
+  'format.noAd': 'No-ad',
+  'format.setsLabel': 'Sets',
+  'format.set1': '1 set',
+  'format.set2': 'Best of 3',
+  'format.set3': 'Best of 5',
+  'format.gamesLabel': 'Games per set',
+  'format.gamesLabelTb': 'Games per set (tiebreak at {n}-{n})',
+  'format.first4': 'First to 4',
+  'format.first6': 'First to 6',
+  'format.adLabel': 'Scoring',
+  'format.adLong': 'Advantage (AD)',
+  'format.noAdShort': 'No-ad',
+  'format.noAdLong': 'No-ad (deciding point at deuce)',
+  'format.finalLabel': 'Final set format',
+  'format.finalOnly': ' (the only set)',
+  'format.tb': 'Tiebreak',
+  'format.tb7': 'Tiebreak (to 7)',
+  'format.superTb': 'Super tiebreak',
+  'format.superTb10': 'Super tiebreak (to 10)',
+  'format.long': 'Long set',
+  'format.long2': 'Long set (win by 2 games)',
+  'format.firstServer': 'First server',
+  'format.firstServerTeamA': 'Team A first server',
+  'format.firstServerTeamB': 'Team B first server',
+  'format.apply': 'Apply format',
+  'format.configTitle': 'Format & serve (editable mid-match)',
+  'format.configHint':
+    'Changing the format replays the existing points under the new rules (server, games and sets are recalculated). If there are points already, the current match is archived first; if the match is already decided under the new rules, the extra points are dropped. Singles / doubles cannot be changed here.',
+  'format.updated': 'Format updated',
+  'format.updateFailed': 'Failed to update format',
+  'format.archived': 'the previous match was archived',
+  'format.dropped': 'the match ended earlier under the new format, so the last {n} points were dropped',
+
+  'end.unknown': 'Untagged',
+  'end.ace': 'Ace',
+  'end.double_fault': 'Double fault',
+  'end.serve_winner': 'Service winner',
+  'end.winner': 'Winner',
+  'end.unforced_error': 'Opponent unforced error',
+  'end.forced_error': 'Opponent forced error',
+  'chip.unknown': 'Untagged',
+  'chip.ace': 'Ace',
+  'chip.double_fault': 'Double fault',
+  'chip.serve_winner': 'Service winner',
+  'chip.winner': 'Winner',
+  'chip.unforced_error': 'Opp. unforced error',
+  'chip.forced_error': 'Opp. forced error',
+  'chip.clear': 'Clear tag',
+
+  'reason.retired': 'Retirement',
+  'reason.default': 'Default',
+
+  'color.red': 'Red',
+  'color.blue': 'Blue',
+  'color.green': 'Green',
+  'color.amber': 'Amber',
+  'color.purple': 'Purple',
+  'color.teal': 'Teal',
+  'color.pink': 'Pink',
+  'color.gray': 'Gray',
+
+  'speech.matchOver': 'Game, set and match. {name} wins.',
+
+  'scoring.clockTitle': 'Match time (paused time is not counted)',
+  'scoring.pause': 'Pause',
+  'scoring.resume': 'Resume',
+  'scoring.undo': 'Undo',
+  'scoring.colSets': 'Sets',
+  'scoring.colGames': 'Games',
+  'scoring.colPoints': 'Pts',
+  'scoring.serving': 'Serve',
+  'scoring.deuceCourt': 'Deuce court',
+  'scoring.adCourt': 'Ad court',
+  'scoring.left': 'left',
+  'scoring.right': 'right',
+  'scoring.sideNote': ' ({side}, as seen from the umpire chair)',
+  'scoring.pointBtn': '{name} wins the point',
+  'scoring.subQuick': 'Tap, then tag the point',
+  'scoring.subDetailed': 'Tap to choose the details',
+  'scoring.tagLast': 'Tag last point',
+  'scoring.tagTarget': 'Point {seq} · {name} won · Now: {endType}',
+  'scoring.firstServeFault': '1st serve fault',
+  'scoring.firstServeIn': '1st serve in',
+  'scoring.lets': 'Let ×{n}',
+  'scoring.tagEmpty': 'No points yet — tap a button above',
+  'scoring.chipsHint': "How the point ended (from the winner's side)",
+  'scoring.letPlus': 'Let +1',
+  'scoring.chipsHint2': 'The next two are serve events, also recorded on the last point',
+  'scoring.thisGame': 'This game',
+  'scoring.noRecord': 'None yet',
+  'scoring.wonShort': 'point',
+  'scoring.miniFirstServe': '1st serve in',
+  'scoring.miniAceDf': 'Aces / DFs',
+  'scoring.miniWinErr': 'Winners / UEs',
+
+  'alert.matchOver': 'Match over · {name} wins',
+  'alert.matchOverHow': ' ({reason}{note})',
+  'alert.note': ': {note}',
+  'alert.changeEnds': 'Change ends (the court diagram has already switched)',
+  'alert.changeEndsTb': ' (every 6 points in the tiebreak)',
+  'alert.matchPoint': 'Match point · {name}',
+  'alert.setPoint': 'Set point · {name}',
+  'alert.breakPoint': 'Break point · {name}',
+  'alert.decidingPoint': 'Deciding point (one point decides it)',
+  'alert.gamePoint': 'Game point · {name}',
+  'alert.tbPoint': 'Tiebreak, point {n}',
+  'alert.nextChangeEnds': 'Change ends after this game',
+  'alert.paused': 'Clock paused',
+
+  'supp.title': 'Tag point {seq} ({name} won)',
+  'supp.note': 'All tags apply to the point just played, from the winner\'s side. Tap "Done" to close.',
+  'supp.howLabel': 'How the point ended',
+  'supp.serveLabel': 'Serve events',
+  'supp.letPlus': 'Let +1 (now {n})',
+  'supp.fix': 'Fix',
+  'supp.undoPoint': 'Undo this point',
+
+  'draft.title': 'Record point · {name}',
+  'draft.serveLabel': 'Serve ({name} serving)',
+  'draft.secondIn': '2nd serve in',
+  'draft.secondFault': '2nd serve fault (double fault)',
+  'draft.secondFaultTitle': "The server won the point, so it can't be a double fault",
+  'draft.howLabel': 'How the point ended',
+  'draft.confirm': 'Confirm',
+  'draft.speechNote': 'The score will be announced after recording',
+
+  'court.aria': 'Serve diagram: serving from the {side}, target service box highlighted',
+  'court.sideDeuce': 'deuce court',
+  'court.sideAd': 'ad court',
+  'court.serviceBox': 'Service box',
+  'court.server': 'Server',
+  'court.umpire': 'Umpire',
+  'court.legend1': "Deuce court = server's right-hand side · dashed line = serve direction",
+  'court.legend2': 'Dot color = server · box color = receiver · left/right as seen from the umpire chair',
+
+  'stats.title': 'Match stats',
+  'stats.points': '{n} points',
+  'stats.finished': 'Finished',
+  'stats.inProgress': 'In progress',
+  'stats.setScores': 'Set scores',
+  'stats.setN': 'Set {n}',
+  'stats.tb': ' (tiebreak {a}-{b})',
+  'stats.won': '{name} won',
+  'stats.m.points': 'Total points',
+  'stats.m.games': 'Games',
+  'stats.m.sets': 'Sets',
+  'stats.m.firstIn': '1st serve in',
+  'stats.m.firstWon': '1st serve points won',
+  'stats.m.secondWon': '2nd serve points won',
+  'stats.m.ace': 'Aces',
+  'stats.m.df': 'Double faults',
+  'stats.m.sw': 'Service winners',
+  'stats.m.winners': 'Winners',
+  'stats.m.ue': 'Unforced errors',
+  'stats.m.fe': 'Forced errors',
+  'stats.m.hold': 'Service games won',
+  'stats.m.bp': 'Break points converted',
+  'stats.empty': 'No points recorded yet. Head to the Scoring tab to start.',
+
+  'history.title': 'Point history',
+  'history.meta': '{n} points · newest first · tap a point to edit its tags',
+  'history.empty': 'No points yet.',
+  'history.setGame': 'Set {set} · Game {game}',
+  'history.serving': '{name} serving',
+  'history.scoreGameOver': 'Sets {sets} · Games {games} · game over',
+  'history.scoreTb': 'Sets {sets} · Games {games} · Tiebreak {pts}',
+  'history.scorePts': 'Sets {sets} · Games {games} · Points {pts}',
+  'history.matchOver': 'Match over. {name} wins.',
+  'history.editTitle': 'Edit point {seq} · {name} won',
+  'history.editNote':
+    'Only this point\'s tags can be changed (how it ended / serve events). The winner and the order cannot be changed here — use Undo or Clear in "More" if needed.',
+  'history.howLabel': "How the point ended (from the winner's side)",
+  'history.serveLabel': 'Serve events',
+  'history.clearLets': 'Clear lets',
+
+  'more.title': 'Settings & data',
+  'more.modeTitle': 'Scoring mode',
+  'more.modeQuick': 'Quick (score first, tag later)',
+  'more.modeDetailed': 'Detailed (choose details first)',
+  'more.extras': 'Extras',
+  'more.langLabel': 'Language',
+  'more.speech': 'Voice announcements (read the score after each point)',
+  'more.light': 'Light mode (clearer in bright sun)',
+  'more.autoSheet': 'Auto-open the tag sheet after each point (quick mode)',
+  'more.autoHint':
+    'Data is saved automatically in this browser (localStorage) and survives reloads. Export JSON anytime to keep your own copy.',
+  'more.avatarTitle': 'Player photos',
+  'more.avatarHint':
+    'Photos are compressed to small images, stored only in this browser, and saved together with exported / archived match data.',
+  'more.earlyTitle': 'Early end (retirement / default)',
+  'more.earlyRecorded': 'This match is recorded as: {reason}. {name} wins.',
+  'more.earlyNote': ' Note: {note}',
+  'more.earlyCancel': 'Cancel early end, resume match',
+  'more.earlyWinner': 'Winner',
+  'more.earlyReason': 'Reason',
+  'more.oppRetired': 'Opponent retired',
+  'more.oppDefault': 'Opponent defaulted',
+  'more.earlyNotePlaceholder': 'Note (optional), e.g. retired injured at 3-4 in the second set',
+  'more.earlyRecord': 'Record early end',
+  'more.earlyNotNeeded': 'The match is already over; nothing to record.',
+  'more.earlyDone': 'Early end recorded. Tap "Undo" or the button below to cancel.',
+  'more.earlyCleared': 'Early end cancelled. The match continues.',
+  'more.exportTitle': 'Export match data',
+  'more.copy': 'Copy JSON',
+  'more.download': 'Download .json file',
+  'more.copied': 'Copied to clipboard',
+  'more.copiedCompat': 'Copied (compatibility mode)',
+  'more.copyFailed': 'Copy failed — select the text and copy manually',
+  'more.importTitle': 'Import match data',
+  'more.importPlaceholder': 'Paste the exported JSON here, or pick a .json file with the button below',
+  'more.importBtn': 'Import and restore',
+  'more.importFile': 'Choose .json file',
+  'more.importHint':
+    'Importing replaces the current match. If it already has points, it is archived first, so nothing is lost. Invalid data is rejected with an explanation.',
+  'more.importOk': 'Import successful. Match restored{extra}. Opening the scoring page…',
+  'more.importArchived': ' (the previous match was archived)',
+  'more.importDropped': ', {n} extra points dropped',
+  'more.importFailed': 'Import failed',
+  'more.fileLoaded': 'Loaded {name}. Check the content, then tap "Import and restore"',
+  'more.fileFailed': 'Failed to read the file',
+  'more.archiveTitle': 'Archive ({n} / 50)',
+  'more.archiveSave': 'Archive current match',
+  'more.archiveEmpty':
+    'No archives yet. Starting a new match, importing, restoring an archive or changing the format all save the current match here automatically.',
+  'more.archiveMeta': '{time} · {mode} · {n} points{ended}',
+  'more.archiveEarly': ' · ended early',
+  'more.restore': 'Restore',
+  'more.export': 'Export',
+  'more.delete': 'Delete',
+  'more.archived': 'Archived',
+  'more.archiveNone': 'No match to archive',
+  'more.archiveDeleted': 'Archive deleted',
+  'more.actionsTitle': 'Match actions',
+  'more.undoEarly': 'Undo early end',
+  'more.undoLast': 'Undo last point',
+  'more.clearConfirm': 'Confirm clear',
+  'more.clear': 'Clear score (keep players and format)',
+  'more.newMatch': 'New match',
+  'more.newMatchHint': '"New match" archives the current match and returns to the player setup screen.',
+  'more.newMatchConfirm':
+    'Start a new match? The current match is archived automatically and can be restored later from "Archive".',
+
+  'setup.step1': '1 Players',
+  'setup.step2': '2 Format',
+  'setup.step3': '3 Start',
+  'setup.defaultPlayer': 'Player {n}',
+  'setup.whoServes': 'Who serves first',
+  'setup.whoServesTeamA': ' (Team A)',
+  'setup.firstServerTeamA': 'Team A first server',
+  'setup.firstServerTeamB': 'Team B first server',
+  'setup.sidesLabel': 'Court sides (as in the diagram; they swap automatically at change of ends)',
+  'setup.sideLeft': '{name} on the left',
+  'setup.sideRight': '{name} on the right',
+  'setup.hint':
+    'Tip: tap "Undo" anytime to fix a mistake. Change of ends, the server and game point are announced automatically, and the court diagram swaps sides for you.',
+  'setup.back': 'Back',
+  'setup.next': 'Next',
+  'setup.start': 'Start match',
+
+  'editor.namePlaceholder': 'Enter name',
+  'editor.customPlaceholder': 'Custom trait, press Enter to add',
+  'editor.add': 'Add',
+  'editor.notePlaceholder': 'Note (optional), e.g. red shirt, serve and volley',
+
+  'avatar.take': 'Take photo',
+  'avatar.gallery': 'From gallery',
+  'avatar.remove': 'Remove',
+  'avatar.hint': 'Photos stay in this browser and are exported with the match data',
+  'avatar.flip': 'Switch camera',
+  'avatar.errDenied': 'Camera permission denied. Allow camera access in the address bar.',
+  'avatar.errNotFound': 'No camera found',
+  'avatar.errOpen': 'Could not open the camera. Try "From gallery" instead.',
+  'avatar.errCapture': 'Capture failed',
+  'avatar.errRead': 'Failed to read the image',
+  'avatar.errNoCanvas': 'Image processing is not supported in this browser',
+  'avatar.errNotImage': 'Please choose an image file',
+  'avatar.errBadImage': "Couldn't read this image. Try another JPG or PNG.",
+  'avatar.errNotReady': 'The camera feed is not ready yet',
+
+  'storage.quotaCleaned': 'Browser storage is full. The oldest archives were removed automatically.',
+  'storage.quota':
+    'Browser storage is full. The latest score may not be saved — export JSON as a backup or delete old archives.',
+  'storage.unavailable': 'Browser storage is unavailable (private mode?). The latest score will not be saved.',
+
+  'err.noConfig': 'Missing "config" field',
+  'err.mode': 'config.mode must be "singles" or "doubles"',
+  'err.setsToWin': 'config.setsToWin must be an integer from 1 to 5',
+  'err.gamesPerSet': 'config.gamesPerSet must be an integer from 1 to 20',
+  'err.noAd': 'config.noAd must be a boolean',
+  'err.finalSetFormat': 'config.finalSetFormat must be "tiebreak", "super_tb" or "long"',
+  'err.firstServer': 'config.firstServer must be 0 or 1',
+  'err.firstServerPlayer': 'config.firstServerPlayer must be [0|1, 0|1]',
+  'err.team0Left': 'config.team0Left must be a boolean',
+  'err.noPlayers': 'Missing "players" field',
+  'err.playerCount': 'Expected {want} players, found {got}',
+  'err.playerName': 'Player {n} has no "name"',
+  'err.playerColor': 'Player {n} has a color "{color}" that is not in the palette',
+  'err.noLog': 'Missing "log" field',
+  'err.logItem': 'log entry {n} is not an object',
+  'err.logWinner': 'log entry {n} has an invalid "winner"',
+  'err.logServer': 'log entry {n} has an invalid "server"',
+  'err.endedFormat': 'Invalid "ended" field',
+  'err.endedWinner': 'ended.winner must be 0 or 1',
+  'err.endedReason': 'ended.reason must be "retired" or "default"',
+  'err.empty': 'The data is empty',
+  'err.version': 'Unsupported data format or version (version 1 required)',
+  'err.json': "Couldn't parse the JSON. Please check the text.",
+  'err.noMatch': 'No current match',
+}
+
+const messages: Record<Lang, Record<MessageKey, string>> = { zh, en }
+
+/** 当前界面语言（响应式：模板 / computed 里调用 t() 会自动追踪它） */
+const lang = ref<Lang>('zh')
+
+export function getLang(): Lang {
+  return lang.value
+}
+
+export function setLang(l: Lang) {
+  lang.value = l
+}
+
+/** 翻译一条文案；params 里的 {key} 占位符会被替换 */
+export function t(key: MessageKey, params?: Record<string, string | number>): string {
+  const raw = messages[lang.value][key] ?? zh[key]
+  if (!params) return raw
+  return raw.replace(/\{(\w+)\}/g, (m, k: string) => (params[k] !== undefined ? String(params[k]) : m))
+}
+
+/** 给 Intl / 语音合成用的区域标记 */
+export function locale(): string {
+  return lang.value === 'en' ? 'en-US' : 'zh-CN'
+}
+
+export function endTypeLabel(endType: EndType): string {
+  return t(`end.${endType}`)
+}
+
+export function endChipLabel(endType: EndType): string {
+  return t(`chip.${endType}`)
+}
+
+export function endReasonLabel(reason: MatchEnd['reason']): string {
+  return t(`reason.${reason}`)
+}
+
+export function modeLabel(mode: Mode): string {
+  return t(mode === 'doubles' ? 'mode.doubles' : 'mode.singles')
+}
+
+/** 「3 盘 2 胜 · 占先制」 / "Best of 3 · Advantage" */
+export function formatLabel(config: Pick<MatchConfig, 'setsToWin' | 'noAd'>): string {
+  const bestOf = config.setsToWin * 2 - 1
+  return `${t('format.sets', { bestOf, setsToWin: config.setsToWin })} · ${
+    config.noAd ? t('format.noAd') : t('format.ad')
+  }`
+}
+
+const TEAM_LETTERS = ['A', 'B'] as const
+
+export function teamSideLabel(team: 0 | 1): string {
+  return t('team.side', { team: TEAM_LETTERS[team] })
+}
+
+export function teamLabel(team: 0 | 1): string {
+  return t('team.team', { team: TEAM_LETTERS[team] })
+}
+
+/** 报分文字里用到的词（引擎保持纯函数，文字由这里按语言提供） */
+export function callLabels(): CallLabels {
+  if (lang.value !== 'en') return ZH_CALL_LABELS
+  return {
+    matchOver: 'Match over',
+    tiebreak: 'Tiebreak',
+    deuce: 'Deuce',
+    decidingPoint: 'Deciding point',
+    toServe: '{name} to serve',
+  }
+}
+
+/** 「林夏ACE」「林夏得分」 / "Lin Xia ace" "Lin Xia point" */
+export function pointSummary(name: string, endType: EndType): string {
+  if (lang.value === 'en') {
+    return `${name} ${endType === 'unknown' ? t('scoring.wonShort') : endTypeLabel(endType).toLowerCase()}`
+  }
+  return `${name}${endType === 'unknown' ? t('scoring.wonShort') : endTypeLabel(endType)}`
+}
+
+/** 预设特征：数据里始终存中文原文，英文界面下只翻译显示 */
+export const PRESET_TRAITS: readonly string[] = [
+  '左手拍',
+  '右手拍',
+  '戴眼镜',
+  '帽子',
+  '长发',
+  '胡须',
+  '发带',
+  '护腕',
+  '反手切削',
+  '上网型',
+  '底线型',
+] as const
+
+const TRAIT_EN: Record<string, string> = {
+  左手拍: 'Left-handed',
+  右手拍: 'Right-handed',
+  戴眼镜: 'Glasses',
+  帽子: 'Cap',
+  长发: 'Long hair',
+  胡须: 'Beard',
+  发带: 'Headband',
+  护腕: 'Wristband',
+  反手切削: 'Backhand slice',
+  上网型: 'Serve & volley',
+  底线型: 'Baseliner',
+}
+
+/** 特征显示名：预设特征按语言翻译，自定义特征原样显示 */
+export function traitLabel(trait: string): string {
+  if (lang.value !== 'en') return trait
+  return TRAIT_EN[trait] ?? trait
+}
+
+export function colorName(key: string): string {
+  return t(`color.${key}` as MessageKey)
+}

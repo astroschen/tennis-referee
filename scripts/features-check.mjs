@@ -349,6 +349,132 @@ await clickText('把当前比赛存入存档')
 await sleep(200)
 check('恢复写入后存档正常保存', (await archiveCount()) === 1)
 
+console.log('▶ 中英切换')
+await nav('更多')
+const langState = () =>
+  page.evaluate(() => ({
+    lang: document.documentElement.lang,
+    title: document.title,
+    tabs: [...document.querySelectorAll('.navtab')].map((b) => b.textContent.trim()),
+    stored: JSON.parse(localStorage.getItem('tennis-referee-v1') ?? '{}')?.state?.lang,
+  }))
+const zh0 = await langState()
+check(
+  '默认语言为中文',
+  zh0.lang === 'zh-CN' && zh0.title === '网球裁判记分' && zh0.tabs.join(',') === '记分,统计,历史,更多',
+  JSON.stringify(zh0),
+)
+// 不刷新直接切换：验证模板与 computed 的响应式
+await page.click('.lang-seg button:nth-child(2)')
+await sleep(200)
+const en0 = await langState()
+check(
+  '切到 English 后界面即时切换（未刷新）',
+  en0.lang === 'en-US' && en0.title === 'Tennis Referee' && en0.tabs.join(',') === 'Scoring,Stats,History,More',
+  JSON.stringify(en0),
+)
+check('语言写入本地存储', en0.stored === 'en', String(en0.stored))
+const enCards = await page.evaluate(() =>
+  [...document.querySelectorAll('.card-title')].map((e) => e.textContent.trim()),
+)
+check(
+  '更多页卡片标题为英文',
+  ['Scoring mode', 'Player photos', 'Export match data', 'Match actions'].every((t) =>
+    enCards.includes(t),
+  ),
+  enCards.join(' | '),
+)
+await shot('23-features-english-more')
+
+await nav('Scoring')
+const enScoring = await page.evaluate(() => ({
+  top: document.querySelector('.sb-top')?.textContent ?? '',
+  board: document.querySelector('.scoreboard')?.textContent ?? '',
+  big: [...document.querySelectorAll('.big-btn')].map((b) => b.textContent.trim()),
+}))
+check(
+  '记分页为英文',
+  enScoring.top.includes('Undo') &&
+    enScoring.board.includes('Sets') &&
+    enScoring.board.includes('Games') &&
+    enScoring.big.length === 2 &&
+    enScoring.big.every((b) => b.includes('wins the point')),
+  JSON.stringify(enScoring),
+)
+await shot('24-features-english-scoring')
+
+await nav('Stats')
+const enStats = await page.evaluate(() => document.body.innerText)
+check('统计页为英文', enStats.includes('Match stats'), '')
+await shot('26-features-english-stats')
+
+await nav('History')
+const enHistory = await page.evaluate(() => document.body.innerText)
+check('历史页为英文', enHistory.includes('Point history'), '')
+await shot('27-features-english-history')
+
+await page.goto(BASE, { waitUntil: 'networkidle0' })
+await sleep(300)
+const en1 = await langState()
+check(
+  '刷新后保持英文',
+  en1.lang === 'en-US' && en1.tabs.join(',') === 'Scoring,Stats,History,More',
+  JSON.stringify(en1),
+)
+await nav('More')
+await page.click('.lang-seg button:nth-child(1)')
+await sleep(200)
+const zh1 = await langState()
+check('切回中文', zh1.lang === 'zh-CN' && zh1.tabs.join(',') === '记分,统计,历史,更多', JSON.stringify(zh1))
+await page.goto(BASE, { waitUntil: 'networkidle0' })
+await sleep(300)
+const zh2 = await langState()
+check('刷新后保持中文', zh2.lang === 'zh-CN' && zh2.stored === 'zh', JSON.stringify(zh2))
+
+console.log('▶ 赛前设置页的语言切换')
+await page.evaluate(() => localStorage.removeItem('tennis-referee-v1'))
+await page.goto(BASE, { waitUntil: 'networkidle0' })
+await sleep(400)
+const setupState = () =>
+  page.evaluate(() => ({
+    h1: document.querySelector('.setup-header h1')?.textContent?.trim() ?? '',
+    steps: [...document.querySelectorAll('.steps span')].map((s) => s.textContent.trim()),
+    btns: [...document.querySelectorAll('.setup-lang button')].map((b) => b.textContent.trim()),
+    on: document.querySelector('.setup-lang button.on')?.textContent?.trim() ?? '',
+    placeholder:
+      document.querySelector('.player-editor .name-input')?.getAttribute('placeholder') ?? '',
+  }))
+const setupZh = await setupState()
+check(
+  '设置页默认中文并带语言入口',
+  setupZh.h1 === '网球裁判记分' &&
+    setupZh.steps.join(',') === '1 选手,2 赛制,3 开赛' &&
+    setupZh.btns.join(',') === '中文,English' &&
+    setupZh.on === '中文' &&
+    setupZh.placeholder === '输入名字',
+  JSON.stringify(setupZh),
+)
+await page.click('.setup-lang button:nth-child(2)')
+await sleep(200)
+const setupEn = await setupState()
+check(
+  '设置页切到 English',
+  setupEn.h1 === 'Tennis Referee' &&
+    setupEn.steps.join(',') === '1 Players,2 Format,3 Start' &&
+    setupEn.on === 'English' &&
+    setupEn.placeholder === 'Enter name',
+  JSON.stringify(setupEn),
+)
+await shot('25-features-english-setup')
+await page.click('.setup-lang button:nth-child(1)')
+await sleep(200)
+const setupBack = await setupState()
+check(
+  '设置页切回中文',
+  setupBack.h1 === '网球裁判记分' && setupBack.on === '中文',
+  JSON.stringify(setupBack),
+)
+
 await browser.close()
 console.log('\n' + '='.repeat(50))
 if (errors.length) {

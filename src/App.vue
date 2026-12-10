@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { watchEffect } from 'vue'
 import { useStore } from './store'
+import { locale, t } from './i18n'
 import Setup from './components/Setup.vue'
 import Scoring from './components/Scoring.vue'
 import Stats from './components/Stats.vue'
@@ -12,6 +13,9 @@ const store = useStore()
 
 watchEffect(() => {
   document.documentElement.dataset.theme = store.theme
+  // 页面语言与标题随界面语言切换
+  document.documentElement.lang = locale()
+  document.title = t('app.title')
 })
 </script>
 

@@ -15,6 +15,7 @@ import { computeStats } from './stats'
 import { PALETTE } from './palette'
 import { sanitizeAvatar } from './avatar'
 import { speak } from './speech'
+import { callLabels, getLang, locale, setLang as setI18nLang, t, type Lang } from './i18n'
 
 export type Page = 'scoring' | 'stats' | 'history' | 'more'
 export type UiMode = 'quick' | 'detailed'
@@ -55,10 +56,10 @@ const END_TYPES: EndType[] = [
 const FINAL_FORMATS: MatchConfig['finalSetFormat'][] = ['tiebreak', 'super_tb', 'long']
 const END_REASONS: MatchEnd['reason'][] = ['retired', 'default']
 
-export function teamName(players: Player[], t: 0 | 1, doubles: boolean): string {
-  if (!doubles) return players[t]?.name || '选手'
-  const i = t === 0 ? 0 : 2
-  return `${players[i]?.name || '选手'} / ${players[i + 1]?.name || '选手'}`
+export function teamName(players: Player[], team: 0 | 1, doubles: boolean): string {
+  if (!doubles) return players[team]?.name || t('common.player')
+  const i = team === 0 ? 0 : 2
+  return `${players[i]?.name || t('common.player')} / ${players[i + 1]?.name || t('common.player')}`
 }
 
 export function matchTitle(data: MatchData): string {
@@ -77,15 +78,15 @@ function isInt(n: unknown, min: number, max: number): n is number {
 type Validated<T> = { ok: true; value: T } | { ok: false; error: string }
 
 function validateConfig(c: any): Validated<MatchConfig> {
-  if (!c || typeof c !== 'object') return { ok: false, error: '缺少 config 字段' }
-  if (c.mode !== 'singles' && c.mode !== 'doubles') return { ok: false, error: 'config.mode 必须是 singles 或 doubles' }
-  if (!isInt(c.setsToWin, 1, 5)) return { ok: false, error: 'config.setsToWin 必须是 1–5 的整数' }
-  if (!isInt(c.gamesPerSet, 1, 20)) return { ok: false, error: 'config.gamesPerSet 必须是 1–20 的整数' }
-  if (typeof c.noAd !== 'boolean') return { ok: false, error: 'config.noAd 必须是布尔值' }
+  if (!c || typeof c !== 'object') return { ok: false, error: t('err.noConfig') }
+  if (c.mode !== 'singles' && c.mode !== 'doubles') return { ok: false, error: t('err.mode') }
+  if (!isInt(c.setsToWin, 1, 5)) return { ok: false, error: t('err.setsToWin') }
+  if (!isInt(c.gamesPerSet, 1, 20)) return { ok: false, error: t('err.gamesPerSet') }
+  if (typeof c.noAd !== 'boolean') return { ok: false, error: t('err.noAd') }
   if (!FINAL_FORMATS.includes(c.finalSetFormat)) {
-    return { ok: false, error: 'config.finalSetFormat 必须是 tiebreak / super_tb / long' }
+    return { ok: false, error: t('err.finalSetFormat') }
   }
-  if (c.firstServer !== 0 && c.firstServer !== 1) return { ok: false, error: 'config.firstServer 必须是 0 或 1' }
+  if (c.firstServer !== 0 && c.firstServer !== 1) return { ok: false, error: t('err.firstServer') }
   const out: MatchConfig = {
     mode: c.mode,
     setsToWin: c.setsToWin,
@@ -97,12 +98,12 @@ function validateConfig(c: any): Validated<MatchConfig> {
   if (c.firstServerPlayer !== undefined) {
     const f = c.firstServerPlayer
     if (!Array.isArray(f) || f.length !== 2 || (f[0] !== 0 && f[0] !== 1) || (f[1] !== 0 && f[1] !== 1)) {
-      return { ok: false, error: 'config.firstServerPlayer 必须是 [0|1, 0|1]' }
+      return { ok: false, error: t('err.firstServerPlayer') }
     }
     out.firstServerPlayer = [f[0], f[1]]
   }
   if (c.team0Left !== undefined) {
-    if (typeof c.team0Left !== 'boolean') return { ok: false, error: 'config.team0Left 必须是布尔值' }
+    if (typeof c.team0Left !== 'boolean') return { ok: false, error: t('err.team0Left') }
     out.team0Left = c.team0Left
   }
   return { ok: true, value: out }
@@ -110,18 +111,18 @@ function validateConfig(c: any): Validated<MatchConfig> {
 
 function validatePlayers(players: any, doubles: boolean): Validated<Player[]> {
   const want = doubles ? 4 : 2
-  if (!Array.isArray(players)) return { ok: false, error: '缺少 players 字段' }
+  if (!Array.isArray(players)) return { ok: false, error: t('err.noPlayers') }
   if (players.length !== want) {
-    return { ok: false, error: `选手数量应为 ${want} 人，当前 ${players.length} 人` }
+    return { ok: false, error: t('err.playerCount', { want, got: players.length }) }
   }
   const out: Player[] = []
   for (let i = 0; i < players.length; i++) {
     const p = players[i]
     if (!p || typeof p !== 'object' || typeof p.name !== 'string') {
-      return { ok: false, error: `第 ${i + 1} 位选手缺少 name` }
+      return { ok: false, error: t('err.playerName', { n: i + 1 }) }
     }
     if (typeof p.color !== 'string' || !PALETTE.some((c) => c.key === p.color)) {
-      return { ok: false, error: `第 ${i + 1} 位选手的颜色「${String(p.color)}」不在调色板中` }
+      return { ok: false, error: t('err.playerColor', { n: i + 1, color: String(p.color) }) }
     }
     // 软字段：格式不对就清洗掉，不因此拒绝整份数据
     const traits = Array.isArray(p.traits) ? p.traits.filter((t: unknown) => typeof t === 'string') : []
@@ -138,13 +139,13 @@ function validatePlayers(players: any, doubles: boolean): Validated<Player[]> {
 }
 
 function validateLog(log: any): Validated<PointRecord[]> {
-  if (!Array.isArray(log)) return { ok: false, error: '缺少 log 字段' }
+  if (!Array.isArray(log)) return { ok: false, error: t('err.noLog') }
   const out: PointRecord[] = []
   for (let i = 0; i < log.length; i++) {
     const p = log[i]
-    if (!p || typeof p !== 'object') return { ok: false, error: `log 第 ${i + 1} 条不是对象` }
-    if (p.winner !== 0 && p.winner !== 1) return { ok: false, error: `log 第 ${i + 1} 条的 winner 值非法` }
-    if (p.server !== 0 && p.server !== 1) return { ok: false, error: `log 第 ${i + 1} 条的 server 值非法` }
+    if (!p || typeof p !== 'object') return { ok: false, error: t('err.logItem', { n: i + 1 }) }
+    if (p.winner !== 0 && p.winner !== 1) return { ok: false, error: t('err.logWinner', { n: i + 1 }) }
+    if (p.server !== 0 && p.server !== 1) return { ok: false, error: t('err.logServer', { n: i + 1 }) }
     out.push({
       seq: isInt(p.seq, 1, 1e6) ? p.seq : i + 1,
       set: isInt(p.set, 0, 99) ? p.set : 0,
@@ -164,9 +165,9 @@ function validateLog(log: any): Validated<PointRecord[]> {
 
 function validateEnded(e: any): Validated<MatchEnd | undefined> {
   if (e === undefined || e === null) return { ok: true, value: undefined }
-  if (typeof e !== 'object') return { ok: false, error: 'ended 字段格式非法' }
-  if (e.winner !== 0 && e.winner !== 1) return { ok: false, error: 'ended.winner 必须是 0 或 1' }
-  if (!END_REASONS.includes(e.reason)) return { ok: false, error: 'ended.reason 必须是 retired 或 default' }
+  if (typeof e !== 'object') return { ok: false, error: t('err.endedFormat') }
+  if (e.winner !== 0 && e.winner !== 1) return { ok: false, error: t('err.endedWinner') }
+  if (!END_REASONS.includes(e.reason)) return { ok: false, error: t('err.endedReason') }
   const out: MatchEnd = {
     winner: e.winner,
     reason: e.reason,
@@ -177,8 +178,8 @@ function validateEnded(e: any): Validated<MatchEnd | undefined> {
 }
 
 function validateMatchData(d: any): Validated<MatchData> {
-  if (!d || typeof d !== 'object') return { ok: false, error: '数据为空' }
-  if (d.version !== 1) return { ok: false, error: '数据格式或版本不支持（需要 version 1）' }
+  if (!d || typeof d !== 'object') return { ok: false, error: t('err.empty') }
+  if (d.version !== 1) return { ok: false, error: t('err.version') }
   const cfg = validateConfig(d.config)
   if (!cfg.ok) return cfg
   const players = validatePlayers(d.players, cfg.value.mode === 'doubles')
@@ -269,6 +270,7 @@ interface Persisted {
   speechOn: boolean
   theme: 'dark' | 'light'
   autoSheet: boolean
+  lang: Lang
   archive: ArchiveEntry[]
 }
 
@@ -283,6 +285,7 @@ function loadPersisted(): Persisted {
     speechOn: false,
     theme: 'dark',
     autoSheet: true,
+    lang: 'zh',
     archive: [],
   }
   try {
@@ -318,6 +321,7 @@ function loadPersisted(): Persisted {
       speechOn: !!state.speechOn,
       theme: state.theme === 'light' ? 'light' : 'dark',
       autoSheet: state.autoSheet !== false,
+      lang: state.lang === 'en' ? 'en' : 'zh',
       archive: archive.slice(0, ARCHIVE_LIMIT),
     }
   } catch {
@@ -333,6 +337,9 @@ export const useStore = defineStore('tennis-referee', () => {
   const speechOn = ref<boolean>(initial.speechOn)
   const theme = ref<'dark' | 'light'>(initial.theme)
   const autoSheet = ref<boolean>(initial.autoSheet)
+  // 界面语言：状态在 i18n 模块里（t() 依赖它），这里负责读取、持久化与对外暴露
+  setI18nLang(initial.lang)
+  const lang = computed<Lang>(() => getLang())
   const archive = ref<ArchiveEntry[]>(initial.archive)
   const page = ref<Page>('scoring')
 
@@ -380,10 +387,10 @@ export const useStore = defineStore('tennis-referee', () => {
     if (speechOn.value) {
       const doubles = cur.config.mode === 'doubles'
       if (nd.matchOver && nd.matchWinner !== null) {
-        speak(`比赛结束，${teamName(cur.players, nd.matchWinner, doubles)}获胜`)
+        speak(t('speech.matchOver', { name: teamName(cur.players, nd.matchWinner, doubles) }), locale())
       } else {
-        const serverName = cur.players[nd.serverPlayerIdx]?.name ?? '选手'
-        speak(scoreCallText(nd, cur.config.noAd, serverName))
+        const serverName = cur.players[nd.serverPlayerIdx]?.name ?? t('common.player')
+        speak(scoreCallText(nd, cur.config.noAd, serverName, callLabels()), locale())
       }
     }
   }
@@ -503,7 +510,7 @@ export const useStore = defineStore('tennis-referee', () => {
   // ---- 开赛后修改赛制 ----
   function updateConfig(patch: Partial<Omit<MatchConfig, 'mode'>>): ConfigUpdateResult {
     const cur = data.value
-    if (!cur) return { ok: false, error: '当前没有比赛', dropped: 0, archived: false }
+    if (!cur) return { ok: false, error: t('err.noMatch'), dropped: 0, archived: false }
     const config: MatchConfig = { ...cur.config, ...patch }
     if (JSON.stringify(config) === JSON.stringify(cur.config)) {
       return { ok: true, dropped: 0, archived: false }
@@ -526,7 +533,7 @@ export const useStore = defineStore('tennis-referee', () => {
     try {
       obj = JSON.parse(text)
     } catch {
-      return { ok: false, error: 'JSON 解析失败，请检查文本内容' }
+      return { ok: false, error: t('err.json') }
     }
     const d = obj && obj.config && obj.log ? obj : (obj && obj.data) || null
     const v = validateMatchData(d)
@@ -573,6 +580,9 @@ export const useStore = defineStore('tennis-referee', () => {
   }
   function setTheme(t: 'dark' | 'light') {
     theme.value = t
+  }
+  function setLang(l: Lang) {
+    setI18nLang(l)
   }
   function setAutoSheet(v: boolean) {
     autoSheet.value = v
@@ -623,6 +633,7 @@ export const useStore = defineStore('tennis-referee', () => {
           speechOn: speechOn.value,
           theme: theme.value,
           autoSheet: autoSheet.value,
+          lang: lang.value,
           archive: list,
         },
         version: 1,
@@ -631,7 +642,7 @@ export const useStore = defineStore('tennis-referee', () => {
   }
 
   watch(
-    [data, uiMode, speechOn, theme, autoSheet, archive],
+    [data, uiMode, speechOn, theme, autoSheet, archive, lang],
     () => {
       try {
         writePersisted(archive.value)
@@ -642,7 +653,7 @@ export const useStore = defineStore('tennis-referee', () => {
           try {
             writePersisted(kept)
             archive.value = kept
-            warnStorage('本地存储空间不足，已自动清理最旧的存档')
+            warnStorage(t('storage.quotaCleaned'))
             return
           } catch {
             /* 重试仍失败，继续走下面的通用提示 */
@@ -650,8 +661,8 @@ export const useStore = defineStore('tennis-referee', () => {
         }
         warnStorage(
           isQuotaError(e)
-            ? '本地存储空间不足，最新比分可能没有保存，请导出 JSON 备份或删除旧存档'
-            : '本地存储不可用（可能是隐私模式），最新比分不会保存'
+            ? t('storage.quota')
+            : t('storage.unavailable')
         )
       }
     },
@@ -664,6 +675,7 @@ export const useStore = defineStore('tennis-referee', () => {
     speechOn,
     theme,
     autoSheet,
+    lang,
     archive,
     page,
     storageWarning,
@@ -691,6 +703,7 @@ export const useStore = defineStore('tennis-referee', () => {
     setSpeech,
     setTheme,
     setAutoSheet,
+    setLang,
     setPlayerAvatar,
   }
 })

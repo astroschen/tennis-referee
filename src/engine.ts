@@ -62,18 +62,42 @@ export function gameLabel(points: [number, number], w: 0 | 1, noAd: boolean): st
   return POINT_LABELS[Math.min(p, 3)]
 }
 
-export function scoreCallText(d: DerivedState, noAd: boolean, serverName: string): string {
-  if (d.matchOver) return '比赛结束'
+/** 报分文字用到的词；由调用方按界面语言提供，引擎本身不依赖 i18n */
+export interface CallLabels {
+  matchOver: string
+  tiebreak: string
+  deuce: string
+  decidingPoint: string
+  /** 发球提示，{name} 会被替换为发球员名字 */
+  toServe: string
+}
+
+export const ZH_CALL_LABELS: CallLabels = {
+  matchOver: '比赛结束',
+  tiebreak: '抢七',
+  deuce: '平分',
+  decidingPoint: '决胜分',
+  toServe: '{name}发球',
+}
+
+export function scoreCallText(
+  d: DerivedState,
+  noAd: boolean,
+  serverName: string,
+  labels: CallLabels = ZH_CALL_LABELS
+): string {
+  if (d.matchOver) return labels.matchOver
   const s = d.serverTeam
   const r = (1 - s) as 0 | 1
+  const serve = labels.toServe.replace('{name}', serverName)
   if (d.inTiebreak) {
-    return `${d.points[s]} - ${d.points[r]} · ${serverName}发球 · 抢七`
+    return `${d.points[s]} - ${d.points[r]} · ${serve} · ${labels.tiebreak}`
   }
   const ls = gameLabel(d.points, s, noAd)
   const lr = gameLabel(d.points, r, noAd)
   // 无占先制的 40-40 下一分直接决胜，不叫「平分」而叫「决胜分」
-  const pair = ls === '40' && lr === '40' ? (noAd ? '决胜分' : '平分') : `${ls} - ${lr}`
-  return `${pair} · ${serverName}发球`
+  const pair = ls === '40' && lr === '40' ? (noAd ? labels.decidingPoint : labels.deuce) : `${ls} - ${lr}`
+  return `${pair} · ${serve}`
 }
 
 /**

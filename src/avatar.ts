@@ -5,6 +5,8 @@
  * 直接存 base64 会把存储撑爆。压缩到 144×144 后每张约 5–15KB。
  * 重新编码为 JPEG 还会去掉 EXIF（拍摄时间、位置等），照片只留在本机浏览器里。
  */
+import { t } from './i18n'
+
 export const AVATAR_SIZE = 144
 /** 压缩目标：data URL 不超过这个字符数（约 36KB 原始数据） */
 export const AVATAR_TARGET_CHARS = 48_000
@@ -27,7 +29,7 @@ function encodeSquare(source: CanvasImageSource, sw: number, sh: number, mirror 
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = AVATAR_SIZE
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('当前浏览器不支持图片处理')
+  if (!ctx) throw new Error(t('avatar.errNoCanvas'))
   const side = Math.min(sw, sh)
   const sx = (sw - side) / 2
   const sy = (sh - side) / 2
@@ -49,16 +51,16 @@ function encodeSquare(source: CanvasImageSource, sw: number, sh: number, mirror 
 
 /** 把用户选择 / 拍摄的照片文件转成头像 data URL */
 export async function fileToAvatar(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) throw new Error('请选择图片文件')
+  if (!file.type.startsWith('image/')) throw new Error(t('avatar.errNotImage'))
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image()
       el.onload = () => resolve(el)
-      el.onerror = () => reject(new Error('无法读取这张图片，请换一张 JPG 或 PNG'))
+      el.onerror = () => reject(new Error(t('avatar.errBadImage')))
       el.src = url
     })
-    if (!img.naturalWidth || !img.naturalHeight) throw new Error('无法读取这张图片，请换一张 JPG 或 PNG')
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error(t('avatar.errBadImage'))
     return encodeSquare(img, img.naturalWidth, img.naturalHeight)
   } finally {
     URL.revokeObjectURL(url)
@@ -67,6 +69,6 @@ export async function fileToAvatar(file: File): Promise<string> {
 
 /** 从摄像头取景画面截取一帧作为头像 */
 export function videoFrameToAvatar(video: HTMLVideoElement, mirror: boolean): string {
-  if (!video.videoWidth || !video.videoHeight) throw new Error('摄像头画面尚未就绪')
+  if (!video.videoWidth || !video.videoHeight) throw new Error(t('avatar.errNotReady'))
   return encodeSquare(video, video.videoWidth, video.videoHeight, mirror)
 }

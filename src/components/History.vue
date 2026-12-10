@@ -3,17 +3,11 @@ import { computed, ref } from 'vue'
 import { useStore, teamName } from '../store'
 import { scoreProgression } from '../engine'
 import { paletteOf } from '../palette'
-import { END_TYPE_LABELS, endTypeAllowed, type EndType } from '../types'
+import { endTypeAllowed, type EndType } from '../types'
+import { endChipLabel, endTypeLabel, t } from '../i18n'
 
-const END_CHIPS: { key: EndType; label: string }[] = [
-  { key: 'ace', label: 'ACE' },
-  { key: 'double_fault', label: '双误' },
-  { key: 'serve_winner', label: '发球直得' },
-  { key: 'winner', label: '制胜分' },
-  { key: 'unforced_error', label: '对手非受迫' },
-  { key: 'forced_error', label: '对手受迫' },
-  { key: 'unknown', label: '未标记' },
-]
+// 结束方式标记按钮（文字按语言取自 i18n）
+const END_CHIPS: EndType[] = ['ace', 'double_fault', 'serve_winner', 'winner', 'unforced_error', 'forced_error', 'unknown']
 
 const store = useStore()
 const data = computed(() => store.data!)
@@ -41,11 +35,11 @@ function scoreText(snap: (typeof items.value)[number]['snap'] | undefined): stri
   if (!snap) return ''
   const sets = `${snap.sets[0]}-${snap.sets[1]}`
   const games = `${snap.games[0]}-${snap.games[1]}`
-  if (!snap.points) return `盘 ${sets} · 局 ${games} · 本局结束`
+  if (!snap.points) return t('history.scoreGameOver', { sets, games })
   const pts = `${snap.points[0]}-${snap.points[1]}`
   return snap.inTiebreak
-    ? `盘 ${sets} · 局 ${games} · 抢七 ${pts}`
-    : `盘 ${sets} · 局 ${games} · 分 ${pts}`
+    ? t('history.scoreTb', { sets, games, pts })
+    : t('history.scorePts', { sets, games, pts })
 }
 
 function winnerName(w: 0 | 1): string {
@@ -56,76 +50,74 @@ function winnerName(w: 0 | 1): string {
 <template>
   <div class="history-page">
     <header class="page-header">
-      <h2>逐分历史</h2>
-      <span class="meta">共 {{ data.log.length }} 分 · 从新到旧 · 点任意一条可修改标记</span>
+      <h2>{{ t('history.title') }}</h2>
+      <span class="meta">{{ t('history.meta', { n: data.log.length }) }}</span>
     </header>
-    <p v-if="items.length === 0" class="hint">暂无记录。</p>
+    <p v-if="items.length === 0" class="hint">{{ t('history.empty') }}</p>
     <div class="history-list">
       <button v-for="{ p, snap } in items" :key="p.seq" class="history-item" @click="editingSeq = p.seq">
         <span class="hi-seq">#{{ p.seq }}</span>
-        <span class="hi-game">第{{ p.set + 1 }}盘 第{{ p.game + 1 }}局</span>
+        <span class="hi-game">{{ t('history.setGame', { set: p.set + 1, game: p.game + 1 }) }}</span>
         <span class="hi-main" :style="{ color: p.winner === 0 ? c1.main : c2.main }">
-          {{ winnerName(p.winner) }} · {{ END_TYPE_LABELS[p.endType] }}
+          {{ winnerName(p.winner) }} · {{ endTypeLabel(p.endType) }}
         </span>
         <span class="hi-sub">
-          {{ data.players[p.serverPlayer]?.name ?? '—' }}发球
-          <template v-if="!p.firstServeIn"> · 一发失误</template>
-          <template v-if="p.lets > 0"> · 擦网×{{ p.lets }}</template>
+          {{ t('history.serving', { name: data.players[p.serverPlayer]?.name ?? '—' }) }}
+          <template v-if="!p.firstServeIn"> · {{ t('scoring.firstServeFault') }}</template>
+          <template v-if="p.lets > 0"> · {{ t('scoring.lets', { n: p.lets }) }}</template>
         </span>
         <span class="hi-score">{{ scoreText(snap) }}</span>
       </button>
     </div>
     <div v-if="d.matchOver" class="hint" style="margin-top: 12px">
-      比赛已结束，{{ winnerName(d.matchWinner as 0 | 1) }} 获胜。
+      {{ t('history.matchOver', { name: winnerName(d.matchWinner as 0 | 1) }) }}
     </div>
 
     <Teleport to="body">
       <div v-if="editing" class="sheet-wrap" @click="editingSeq = null">
         <div class="sheet" @click.stop>
           <div class="sheet-title">
-            修改第 {{ editing.seq }} 分 · {{ winnerName(editing.winner) }} 得分
+            {{ t('history.editTitle', { seq: editing.seq, name: winnerName(editing.winner) }) }}
           </div>
-          <div class="sheet-note">
-            只能改这一分的标记（结束方式 / 发球事件），得分方和顺序不能改；改错了请到「更多」撤销或清空。
-          </div>
-          <div class="sheet-label">得分方式（以得分方视角）</div>
+          <div class="sheet-note">{{ t('history.editNote') }}</div>
+          <div class="sheet-label">{{ t('history.howLabel') }}</div>
           <div class="sheet-row">
             <button
               v-for="c in END_CHIPS"
-              :key="c.key"
+              :key="c"
               class="chip action"
-              :class="{ on: editing.endType === c.key }"
-              :disabled="!endTypeAllowed(c.key, editing.winner === editing.server)"
-              @click="store.updatePoint(editing.seq, { endType: c.key })"
+              :class="{ on: editing.endType === c }"
+              :disabled="!endTypeAllowed(c, editing.winner === editing.server)"
+              @click="store.updatePoint(editing.seq, { endType: c })"
             >
-              {{ c.key === 'unknown' ? '清除标记' : c.label }}
+              {{ c === 'unknown' ? t('chip.clear') : endChipLabel(c) }}
             </button>
           </div>
-          <div class="sheet-label">发球事件</div>
+          <div class="sheet-label">{{ t('history.serveLabel') }}</div>
           <div class="sheet-row">
             <button
               class="chip action"
               :class="{ on: !editing.firstServeIn }"
               @click="store.updatePoint(editing.seq, { firstServeIn: !editing.firstServeIn })"
             >
-              一发{{ editing.firstServeIn ? '失误' : '进球' }}
+              {{ editing.firstServeIn ? t('scoring.firstServeFault') : t('scoring.firstServeIn') }}
             </button>
             <button
               class="chip action"
               @click="store.updatePoint(editing.seq, { lets: editing.lets + 1 })"
             >
-              擦网重发 +1（当前 {{ editing.lets }}）
+              {{ t('supp.letPlus', { n: editing.lets }) }}
             </button>
             <button
               class="chip action"
               :disabled="editing.lets === 0"
               @click="store.updatePoint(editing.seq, { lets: 0 })"
             >
-              擦网清零
+              {{ t('history.clearLets') }}
             </button>
           </div>
           <div class="sheet-actions">
-            <button class="btn primary small" @click="editingSeq = null">完成</button>
+            <button class="btn primary small" @click="editingSeq = null">{{ t('common.done') }}</button>
           </div>
         </div>
       </div>

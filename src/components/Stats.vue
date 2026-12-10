@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useStore, teamName } from '../store'
 import { pct } from '../stats'
 import { paletteOf } from '../palette'
-import { END_REASON_LABELS } from '../types'
+import { endReasonLabel, formatLabel, modeLabel, t } from '../i18n'
 
 const store = useStore()
 const data = computed(() => store.data!)
@@ -12,7 +12,6 @@ const stats = computed(() => store.stats!)
 const doubles = computed(() => data.value.config.mode === 'doubles')
 const c1 = computed(() => paletteOf(data.value.players[0].color))
 const c2 = computed(() => paletteOf(data.value.players[doubles.value ? 2 : 1].color))
-const bestOf = computed(() => data.value.config.setsToWin * 2 - 1)
 
 const s = computed(() => stats.value)
 const saveRate = (t: number) =>
@@ -23,49 +22,49 @@ const bpRate = (t: number) =>
 const num = (n: number) => String(n)
 
 const metrics = computed(() => [
-  { label: '总得分', a: num(s.value[0].pointsWon), b: num(s.value[1].pointsWon) },
+  { label: t('stats.m.points'), a: num(s.value[0].pointsWon), b: num(s.value[1].pointsWon) },
   // 整场总局数（抢七也算一局），不是当前盘局数
-  { label: '局数', a: num(s.value[0].gamesWon), b: num(s.value[1].gamesWon) },
+  { label: t('stats.m.games'), a: num(s.value[0].gamesWon), b: num(s.value[1].gamesWon) },
   {
-    label: '盘数',
+    label: t('stats.m.sets'),
     a: num(d.value.setResults.filter((r) => r.winner === 0).length),
     b: num(d.value.setResults.filter((r) => r.winner === 1).length),
   },
   {
-    label: '一发成功率',
+    label: t('stats.m.firstIn'),
     a: pct(s.value[0].firstServeIn, s.value[0].servePoints),
     b: pct(s.value[1].firstServeIn, s.value[1].servePoints),
   },
   {
-    label: '一发得分率',
+    label: t('stats.m.firstWon'),
     a: pct(s.value[0].firstServePtsWon, s.value[0].firstServePtsTotal),
     b: pct(s.value[1].firstServePtsWon, s.value[1].firstServePtsTotal),
   },
   {
-    label: '二发得分率',
+    label: t('stats.m.secondWon'),
     a: pct(s.value[0].secondServePtsWon, s.value[0].secondServePtsTotal),
     b: pct(s.value[1].secondServePtsWon, s.value[1].secondServePtsTotal),
   },
-  { label: 'ACE', a: num(s.value[0].aces), b: num(s.value[1].aces) },
-  { label: '双误', a: num(s.value[0].doubleFaults), b: num(s.value[1].doubleFaults) },
-  { label: '发球直得', a: num(s.value[0].serveWinners), b: num(s.value[1].serveWinners) },
-  { label: '制胜分', a: num(s.value[0].winners), b: num(s.value[1].winners) },
-  { label: '非受迫失误', a: num(s.value[0].unforcedErrors), b: num(s.value[1].unforcedErrors) },
-  { label: '受迫失误', a: num(s.value[0].forcedErrors), b: num(s.value[1].forcedErrors) },
-  { label: '发球局保发', a: saveRate(0), b: saveRate(1) },
-  { label: '破发点转化', a: bpRate(0), b: bpRate(1) },
+  { label: t('stats.m.ace'), a: num(s.value[0].aces), b: num(s.value[1].aces) },
+  { label: t('stats.m.df'), a: num(s.value[0].doubleFaults), b: num(s.value[1].doubleFaults) },
+  { label: t('stats.m.sw'), a: num(s.value[0].serveWinners), b: num(s.value[1].serveWinners) },
+  { label: t('stats.m.winners'), a: num(s.value[0].winners), b: num(s.value[1].winners) },
+  { label: t('stats.m.ue'), a: num(s.value[0].unforcedErrors), b: num(s.value[1].unforcedErrors) },
+  { label: t('stats.m.fe'), a: num(s.value[0].forcedErrors), b: num(s.value[1].forcedErrors) },
+  { label: t('stats.m.hold'), a: saveRate(0), b: saveRate(1) },
+  { label: t('stats.m.bp'), a: bpRate(0), b: bpRate(1) },
 ])
 </script>
 
 <template>
   <div class="stats-page">
     <header class="page-header">
-      <h2>整场统计</h2>
+      <h2>{{ t('stats.title') }}</h2>
       <span class="meta">
-        {{ doubles ? '双打' : '单打' }} · {{ bestOf }} 盘 {{ data.config.setsToWin }} 胜 · 共 {{ data.log.length }} 分
-        {{ d.matchOver ? ' · 已结束' : ' · 进行中' }}
+        {{ modeLabel(data.config.mode) }} · {{ formatLabel(data.config) }} · {{ t('stats.points', { n: data.log.length }) }}
+        {{ d.matchOver ? ` · ${t('stats.finished')}` : ` · ${t('stats.inProgress')}` }}
         <template v-if="data.ended">
-          · {{ END_REASON_LABELS[data.ended.reason] }}<template v-if="data.ended.note">（{{ data.ended.note }}）</template>
+          · {{ endReasonLabel(data.ended.reason) }}<template v-if="data.ended.note">（{{ data.ended.note }}）</template>
         </template>
       </span>
     </header>
@@ -80,15 +79,15 @@ const metrics = computed(() => [
     </div>
 
     <div v-if="d.setResults.length > 0" class="card set-summary">
-      <div class="card-title">各盘比分</div>
+      <div class="card-title">{{ t('stats.setScores') }}</div>
       <div v-for="(r, i) in d.setResults" :key="i" class="set-row">
-        <span>第 {{ i + 1 }} 盘</span>
+        <span>{{ t('stats.setN', { n: i + 1 }) }}</span>
         <span>
           {{ r.games[0] }} - {{ r.games[1] }}
-          <template v-if="r.tiebreak && r.tbPoints">（抢七 {{ r.tbPoints[0] }}-{{ r.tbPoints[1] }}）</template>
+          <template v-if="r.tiebreak && r.tbPoints">{{ t('stats.tb', { a: r.tbPoints[0], b: r.tbPoints[1] }) }}</template>
         </span>
         <span :style="{ color: r.winner === 0 ? c1.main : c2.main }">
-          {{ teamName(data.players, r.winner as 0 | 1, doubles) }} 胜
+          {{ t('stats.won', { name: teamName(data.players, r.winner as 0 | 1, doubles) }) }}
         </span>
       </div>
     </div>
@@ -103,6 +102,6 @@ const metrics = computed(() => [
       </div>
     </div>
 
-    <p v-if="data.log.length === 0" class="hint">还没有记录任何一分，先去记分页开始吧。</p>
+    <p v-if="data.log.length === 0" class="hint">{{ t('stats.empty') }}</p>
   </div>
 </template>

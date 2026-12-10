@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { DerivedState } from '../engine'
 import type { Player } from '../types'
 import { paletteOf } from '../palette'
+import { t } from '../i18n'
 
 /**
  * 标准网球场俯视图（横向，网在中央竖直，裁判椅在下方）：
@@ -58,7 +59,7 @@ function sideNames(team: 0 | 1): string {
       class="court"
       viewBox="0 0 340 200"
       role="img"
-      :aria-label="`发球示意图：${deuce ? '平分区' : '占先区'}发球，高亮对角接发区`"
+      :aria-label="t('court.aria', { side: deuce ? t('court.sideDeuce') : t('court.sideAd') })"
     >
       <!-- 场地底色 -->
       <rect x="20" y="25" width="300" height="140" style="fill: var(--court)" />
@@ -81,7 +82,7 @@ function sideNames(team: 0 | 1): string {
       font-size="11"
       style="fill: var(--text); font-weight: 500"
     >
-      接发区
+      {{ t('court.serviceBox') }}
     </text>
 
     <!-- 场地画线（颜色通过 style 继承） -->
@@ -135,7 +136,7 @@ function sideNames(team: 0 | 1): string {
       :text-anchor="serverLeft ? 'start' : 'end'"
       :fill="sc.main"
     >
-      发球位
+      {{ t('court.server') }}
     </text>
 
     <!-- 双方守位：底线色条 + 选手名（随换边自动交换） -->
@@ -155,12 +156,12 @@ function sideNames(team: 0 | 1): string {
       <rect x="158" y="183" width="24" height="8" rx="2" fill="#6b6a66" />
       <rect x="161" y="176" width="18" height="3" rx="1.5" fill="#8a8985" />
     </g>
-    <text x="190" y="190" font-size="10" style="fill: var(--hint)">裁判椅</text>
+    <text x="190" y="190" font-size="10" style="fill: var(--hint)">{{ t('court.umpire') }}</text>
     </svg>
 
     <div class="court-legend">
-      <span>平分区 = 发球员右手边 · 虚线 = 发球方向</span>
-      <span>圆点色 = 发球方 · 色块色 = 接发方 · 左右区以裁判椅为参照</span>
+      <span>{{ t('court.legend1') }}</span>
+      <span>{{ t('court.legend2') }}</span>
     </div>
   </div>
 </template>

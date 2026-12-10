@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { fileToAvatar, videoFrameToAvatar } from '../avatar'
 import { paletteOf } from '../palette'
+import { t } from '../i18n'
 
 const props = defineProps<{
   avatar?: string
@@ -79,10 +80,10 @@ async function startStream() {
     const errName = e instanceof DOMException ? e.name : ''
     error.value =
       errName === 'NotAllowedError' || errName === 'SecurityError'
-        ? '未获得摄像头权限，请在浏览器地址栏允许访问摄像头'
+        ? t('avatar.errDenied')
         : errName === 'NotFoundError'
-          ? '未检测到摄像头'
-          : '无法打开摄像头，可改用「从相册选」'
+          ? t('avatar.errNotFound')
+          : t('avatar.errOpen')
   }
 }
 
@@ -110,7 +111,7 @@ function capture() {
     emit('change', videoFrameToAvatar(v, facing.value === 'user'))
     closeCamera()
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '截图失败'
+    error.value = e instanceof Error ? e.message : t('avatar.errCapture')
   }
 }
 
@@ -123,7 +124,7 @@ async function onFile(e: Event) {
   try {
     emit('change', await fileToAvatar(file))
   } catch (err) {
-    error.value = err instanceof Error ? err.message : '读取图片失败'
+    error.value = err instanceof Error ? err.message : t('avatar.errRead')
   }
 }
 
@@ -141,12 +142,12 @@ onBeforeUnmount(() => {
     </div>
     <div class="ap-body">
       <div class="ap-actions">
-        <button class="btn small ap-open-camera" @click="openCamera">拍照</button>
-        <button class="btn small ghost ap-open-gallery" @click="galleryInput?.click()">从相册选</button>
-        <button v-if="avatar" class="btn small ghost ap-remove" @click="emit('change', undefined)">删除</button>
+        <button class="btn small ap-open-camera" @click="openCamera">{{ t('avatar.take') }}</button>
+        <button class="btn small ghost ap-open-gallery" @click="galleryInput?.click()">{{ t('avatar.gallery') }}</button>
+        <button v-if="avatar" class="btn small ghost ap-remove" @click="emit('change', undefined)">{{ t('avatar.remove') }}</button>
       </div>
       <p v-if="error" class="ap-error">{{ error }}</p>
-      <p v-else class="ap-hint">照片只存在本机浏览器，会随比赛数据一起导出</p>
+      <p v-else class="ap-hint">{{ t('avatar.hint') }}</p>
     </div>
     <input
       ref="cameraInput"
@@ -161,7 +162,7 @@ onBeforeUnmount(() => {
     <Teleport to="body">
       <div v-if="cameraOpen" class="sheet-wrap" @click.self="closeCamera">
         <div class="sheet">
-          <div class="sheet-title">拍照</div>
+          <div class="sheet-title">{{ t('avatar.take') }}</div>
           <video
             ref="videoEl"
             class="ap-video"
@@ -171,9 +172,9 @@ onBeforeUnmount(() => {
             muted
           ></video>
           <div class="sheet-actions">
-            <button class="btn ghost" @click="closeCamera">取消</button>
-            <button class="btn ghost" @click="flip">切换镜头</button>
-            <button class="btn primary ap-capture" :disabled="!ready" @click="capture">拍照</button>
+            <button class="btn ghost" @click="closeCamera">{{ t('common.cancel') }}</button>
+            <button class="btn ghost" @click="flip">{{ t('avatar.flip') }}</button>
+            <button class="btn primary ap-capture" :disabled="!ready" @click="capture">{{ t('avatar.take') }}</button>
           </div>
         </div>
       </div>

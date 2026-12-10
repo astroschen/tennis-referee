@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { PALETTE } from '../palette'
+import { PRESET_TRAITS, colorName, t, traitLabel } from '../i18n'
 import AvatarPicker from './AvatarPicker.vue'
 
 export interface PlayerDraft {
@@ -22,22 +23,14 @@ const emit = defineEmits<{
   (e: 'change', patch: Partial<PlayerDraft>): void
 }>()
 
-const PRESET_TRAITS = [
-  '左手拍',
-  '右手拍',
-  '戴眼镜',
-  '帽子',
-  '长发',
-  '胡须',
-  '发带',
-  '护腕',
-  '反手切削',
-  '上网型',
-  '底线型',
-]
+// 预设特征定义在 i18n.ts：数据里存中文原文，英文界面下只翻译显示
 
-const teamLabel = () =>
-  props.doubles ? `${props.team === 0 ? 'A' : 'B'}队 ${props.idx % 2 === 0 ? 1 : 2}` : props.team === 0 ? 'A 方' : 'B 方'
+const teamLabel = () => {
+  const letter = props.team === 0 ? 'A' : 'B'
+  return props.doubles
+    ? t('team.teamPlayer', { team: letter, n: props.idx % 2 === 0 ? 1 : 2 })
+    : t('team.side', { team: letter })
+}
 
 function toggleTrait(t: string) {
   const has = props.p.traits.includes(t)
@@ -68,7 +61,7 @@ function onKeydown(e: KeyboardEvent) {
     <div class="field-row">
       <input
         class="input name-input"
-        placeholder="输入名字"
+        :placeholder="t('editor.namePlaceholder')"
         :value="p.name"
         @input="emit('change', { name: ($event.target as HTMLInputElement).value })"
       />
@@ -77,7 +70,7 @@ function onKeydown(e: KeyboardEvent) {
       <button
         v-for="c in PALETTE"
         :key="c.key"
-        :title="c.name"
+        :title="colorName(c.key)"
         class="swatch"
         :class="{ sel: p.color === c.key }"
         :style="{ background: c.main }"
@@ -86,36 +79,36 @@ function onKeydown(e: KeyboardEvent) {
     </div>
     <div class="traits">
       <button
-        v-for="t in PRESET_TRAITS"
-        :key="t"
+        v-for="trait in PRESET_TRAITS"
+        :key="trait"
         class="chip"
-        :class="{ on: p.traits.includes(t) }"
-        @click="toggleTrait(t)"
+        :class="{ on: p.traits.includes(trait) }"
+        @click="toggleTrait(trait)"
       >
-        {{ t }}
+        {{ traitLabel(trait) }}
       </button>
       <button
-        v-for="t in p.traits.filter((x) => !PRESET_TRAITS.includes(x))"
-        :key="t"
+        v-for="trait in p.traits.filter((x) => !PRESET_TRAITS.includes(x))"
+        :key="trait"
         class="chip on"
-        @click="toggleTrait(t)"
+        @click="toggleTrait(trait)"
       >
-        {{ t }} ×
+        {{ traitLabel(trait) }} ×
       </button>
     </div>
     <div class="field-row">
       <input
         class="input"
-        placeholder="自定义特征，回车添加"
+        :placeholder="t('editor.customPlaceholder')"
         :value="p.customTrait"
         @input="emit('change', { customTrait: ($event.target as HTMLInputElement).value })"
         @keydown="onKeydown"
       />
-      <button class="btn small" @click="addCustom">添加</button>
+      <button class="btn small" @click="addCustom">{{ t('editor.add') }}</button>
     </div>
     <input
       class="input"
-      placeholder="备注（选填），如：红衣、发球上网多"
+      :placeholder="t('editor.notePlaceholder')"
       :value="p.note"
       @input="emit('change', { note: ($event.target as HTMLInputElement).value })"
     />

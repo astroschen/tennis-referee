@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useStore } from '../store'
+import { t, teamSideLabel } from '../i18n'
 import type { MatchConfig, Mode, Player } from '../types'
 import PlayerEditor, { type PlayerDraft } from './PlayerEditor.vue'
 
@@ -51,7 +52,9 @@ function start() {
   const built: Player[] = players.value.map((p, i) => ({
     name:
       p.name.trim() ||
-      (mode.value === 'singles' ? `选手${i + 1}` : `${i < 2 ? 'A' : 'B'}队${i % 2 === 0 ? 1 : 2}`),
+      (mode.value === 'singles'
+        ? t('setup.defaultPlayer', { n: i + 1 })
+        : t('team.teamPlayerShort', { team: i < 2 ? 'A' : 'B', n: i % 2 === 0 ? 1 : 2 })),
     color: p.color,
     traits: p.traits,
     note: p.note.trim(),
@@ -76,18 +79,22 @@ function start() {
 <template>
   <div class="setup">
     <header class="setup-header">
-      <h1>网球裁判记分</h1>
+      <div class="setup-lang" role="group" :aria-label="t('more.langLabel')">
+        <button type="button" :class="{ on: store.lang === 'zh' }" @click="store.setLang('zh')">中文</button>
+        <button type="button" :class="{ on: store.lang === 'en' }" @click="store.setLang('en')">English</button>
+      </div>
+      <h1>{{ t('app.title') }}</h1>
       <div class="steps">
-        <span :class="{ on: step === 0 }">1 选手</span>
-        <span :class="{ on: step === 1 }">2 赛制</span>
-        <span :class="{ on: step === 2 }">3 开赛</span>
+        <span :class="{ on: step === 0 }">{{ t('setup.step1') }}</span>
+        <span :class="{ on: step === 1 }">{{ t('setup.step2') }}</span>
+        <span :class="{ on: step === 2 }">{{ t('setup.step3') }}</span>
       </div>
     </header>
 
     <template v-if="step === 0">
       <div class="seg">
-        <button :class="{ on: mode === 'singles' }" @click="switchMode('singles')">单打</button>
-        <button :class="{ on: mode === 'doubles' }" @click="switchMode('doubles')">双打</button>
+        <button :class="{ on: mode === 'singles' }" @click="switchMode('singles')">{{ t('mode.singles') }}</button>
+        <button :class="{ on: mode === 'doubles' }" @click="switchMode('doubles')">{{ t('mode.doubles') }}</button>
       </div>
       <div class="setup-players">
         <PlayerEditor
@@ -104,44 +111,44 @@ function start() {
 
     <template v-if="step === 1">
       <div class="card setup-form">
-        <label class="form-label">盘制</label>
+        <label class="form-label">{{ t('format.setsLabel') }}</label>
         <div class="seg">
-          <button :class="{ on: setsToWin === 1 }" @click="setsToWin = 1">1 盘决胜</button>
-          <button :class="{ on: setsToWin === 2 }" @click="setsToWin = 2">3 盘 2 胜</button>
-          <button :class="{ on: setsToWin === 3 }" @click="setsToWin = 3">5 盘 3 胜</button>
+          <button :class="{ on: setsToWin === 1 }" @click="setsToWin = 1">{{ t('format.set1') }}</button>
+          <button :class="{ on: setsToWin === 2 }" @click="setsToWin = 2">{{ t('format.set2') }}</button>
+          <button :class="{ on: setsToWin === 3 }" @click="setsToWin = 3">{{ t('format.set3') }}</button>
         </div>
-        <label class="form-label">每盘局数（6-6 时进入抢七）</label>
+        <label class="form-label">{{ t('format.gamesLabelTb', { n: gamesPerSet }) }}</label>
         <div class="seg">
-          <button :class="{ on: gamesPerSet === 4 }" @click="gamesPerSet = 4">先胜 4 局</button>
-          <button :class="{ on: gamesPerSet === 6 }" @click="gamesPerSet = 6">先胜 6 局</button>
+          <button :class="{ on: gamesPerSet === 4 }" @click="gamesPerSet = 4">{{ t('format.first4') }}</button>
+          <button :class="{ on: gamesPerSet === 6 }" @click="gamesPerSet = 6">{{ t('format.first6') }}</button>
         </div>
-        <label class="form-label">占先规则</label>
+        <label class="form-label">{{ t('format.adLabel') }}</label>
         <div class="seg">
-          <button :class="{ on: !noAd }" @click="noAd = false">占先制（AD）</button>
-          <button :class="{ on: noAd }" @click="noAd = true">无占先（平分决胜一分）</button>
+          <button :class="{ on: !noAd }" @click="noAd = false">{{ t('format.adLong') }}</button>
+          <button :class="{ on: noAd }" @click="noAd = true">{{ t('format.noAdLong') }}</button>
         </div>
-        <label class="form-label">决胜盘格式{{ setsToWin === 1 ? '（本场唯一一盘）' : '' }}</label>
+        <label class="form-label">{{ t('format.finalLabel') }}{{ setsToWin === 1 ? t('format.finalOnly') : '' }}</label>
         <div class="seg">
-          <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">抢七（7 分）</button>
-          <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">超级抢十（10 分）</button>
-          <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">长盘（净胜 2 局）</button>
+          <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">{{ t('format.tb7') }}</button>
+          <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">{{ t('format.superTb10') }}</button>
+          <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">{{ t('format.long2') }}</button>
         </div>
       </div>
     </template>
 
     <template v-if="step === 2">
       <div class="card setup-form">
-        <label class="form-label">谁先发球</label>
+        <label class="form-label">{{ t('setup.whoServes') }}</label>
         <div class="seg">
           <button :class="{ on: firstServer === 0 }" @click="firstServer = 0">
-            {{ players[0].name.trim() || 'A 方' }}{{ mode === 'doubles' ? '（A 队）' : '' }}
+            {{ players[0].name.trim() || teamSideLabel(0) }}{{ mode === 'doubles' ? t('setup.whoServesTeamA') : '' }}
           </button>
           <button :class="{ on: firstServer === 1 }" @click="firstServer = 1">
-            {{ mode === 'doubles' ? players[2].name.trim() || 'B 队' : players[1].name.trim() || 'B 方' }}
+            {{ players[mode === 'doubles' ? 2 : 1].name.trim() || teamSideLabel(1) }}
           </button>
         </div>
         <template v-if="mode === 'doubles'">
-          <label class="form-label">A 队先发球的选手</label>
+          <label class="form-label">{{ t('setup.firstServerTeamA') }}</label>
           <div class="seg">
             <button
               v-for="i in [0, 1]"
@@ -149,10 +156,10 @@ function start() {
               :class="{ on: firstServerPlayer[0] === i }"
               @click="firstServerPlayer = [i, firstServerPlayer[1]]"
             >
-              {{ players[i].name.trim() || `A队${i + 1}` }}
+              {{ players[i].name.trim() || t('team.teamPlayerShort', { team: 'A', n: i + 1 }) }}
             </button>
           </div>
-          <label class="form-label">B 队先发球的选手</label>
+          <label class="form-label">{{ t('setup.firstServerTeamB') }}</label>
           <div class="seg">
             <button
               v-for="i in [0, 1]"
@@ -160,29 +167,27 @@ function start() {
               :class="{ on: firstServerPlayer[1] === i }"
               @click="firstServerPlayer = [firstServerPlayer[0], i]"
             >
-              {{ players[2 + i].name.trim() || `B队${i + 1}` }}
+              {{ players[2 + i].name.trim() || t('team.teamPlayerShort', { team: 'B', n: i + 1 }) }}
             </button>
           </div>
         </template>
-        <label class="form-label">场地站位（示意图视角，换边后自动交换）</label>
+        <label class="form-label">{{ t('setup.sidesLabel') }}</label>
         <div class="seg">
           <button :class="{ on: team0Left }" @click="team0Left = true">
-            {{ players[0].name.trim() || 'A 方' }} 在左半场
+            {{ t('setup.sideLeft', { name: players[0].name.trim() || teamSideLabel(0) }) }}
           </button>
           <button :class="{ on: !team0Left }" @click="team0Left = false">
-            {{ players[0].name.trim() || 'A 方' }} 在右半场
+            {{ t('setup.sideRight', { name: players[0].name.trim() || teamSideLabel(0) }) }}
           </button>
         </div>
-        <p class="hint">
-          提示：记分中可随时点「撤销一分」纠正误操作；换边、发球方、局点等状态会自动提示，场地图会随换边自动交换站位。
-        </p>
+        <p class="hint">{{ t('setup.hint') }}</p>
       </div>
     </template>
 
     <div class="setup-nav">
-      <button v-if="step > 0" class="btn ghost" @click="step = step - 1">上一步</button>
-      <button v-if="step < 2" class="btn primary" @click="step = step + 1">下一步</button>
-      <button v-else class="btn primary start" @click="start">开始比赛</button>
+      <button v-if="step > 0" class="btn ghost" @click="step = step - 1">{{ t('setup.back') }}</button>
+      <button v-if="step < 2" class="btn primary" @click="step = step + 1">{{ t('setup.next') }}</button>
+      <button v-else class="btn primary start" @click="start">{{ t('setup.start') }}</button>
     </div>
   </div>
 </template>

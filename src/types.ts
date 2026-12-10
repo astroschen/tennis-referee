@@ -78,20 +78,7 @@ export interface ArchiveEntry {
   data: MatchData
 }
 
-export const END_TYPE_LABELS: Record<EndType, string> = {
-  unknown: '未标记',
-  ace: 'ACE',
-  double_fault: '双误',
-  serve_winner: '发球直得',
-  winner: '制胜分',
-  unforced_error: '对方非受迫失误',
-  forced_error: '对方受迫失误',
-}
-
-export const END_REASON_LABELS: Record<MatchEnd['reason'], string> = {
-  retired: '退赛',
-  default: '弃权',
-}
+// 结束方式 / 结束原因的中英文名称见 src/i18n.ts（endTypeLabel / endChipLabel / endReasonLabel）
 
 /** 结束方式是否与「谁得分」矛盾（发球方得分不可能双误，接发方得分不可能 ACE / 发球直得） */
 export function endTypeAllowed(endType: EndType, winnerIsServer: boolean): boolean {

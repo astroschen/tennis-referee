@@ -1305,3 +1305,31 @@ button {
   line-height: 1.4;
   box-shadow: var(--shadow);
 }
+
+/* ============ 语言切换 ============ */
+.setup-lang {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.setup-lang button {
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.setup-lang button.on {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.lang-seg button {
+  min-width: 72px;
+}

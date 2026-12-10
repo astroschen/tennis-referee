@@ -5,13 +5,22 @@ import { gameLabel, scoreCallText } from '../engine'
 import { pct } from '../stats'
 import { paletteOf } from '../palette'
 import {
-  END_REASON_LABELS,
-  END_TYPE_LABELS,
   endTypeAllowed,
   sanitizeEndType,
   type EndType,
   type PointRecord,
 } from '../types'
+import {
+  callLabels,
+  endChipLabel,
+  endReasonLabel,
+  endTypeLabel,
+  formatLabel,
+  modeLabel,
+  pointSummary,
+  t,
+  traitLabel,
+} from '../i18n'
 import Court from './Court.vue'
 
 function fmtDur(ms: number): string {
@@ -32,15 +41,8 @@ interface Draft {
   endType: EndType
 }
 
-const END_CHIPS: { key: EndType; label: string }[] = [
-  { key: 'ace', label: 'ACE' },
-  { key: 'double_fault', label: '双误' },
-  { key: 'serve_winner', label: '发球直得' },
-  { key: 'winner', label: '制胜分' },
-  { key: 'unforced_error', label: '对手非受迫' },
-  { key: 'forced_error', label: '对手受迫' },
-  { key: 'unknown', label: '未标记' },
-]
+// 结束方式标记按钮（文字按语言取自 i18n）
+const END_CHIPS: EndType[] = ['ace', 'double_fault', 'serve_winner', 'winner', 'unforced_error', 'forced_error', 'unknown']
 
 const store = useStore()
 const data = computed(() => store.data!)
@@ -49,7 +51,7 @@ const stats = computed(() => store.stats!)
 const doubles = computed(() => data.value.config.mode === 'doubles')
 const c1 = computed(() => paletteOf(data.value.players[0].color))
 const c2 = computed(() => paletteOf(data.value.players[doubles.value ? 2 : 1].color))
-const serverName = computed(() => data.value.players[d.value.serverPlayerIdx]?.name ?? '选手')
+const serverName = computed(() => data.value.players[d.value.serverPlayerIdx]?.name ?? t('common.player'))
 const lastPoint = computed<PointRecord | null>(() =>
   data.value.log.length ? data.value.log[data.value.log.length - 1] : null
 )
@@ -107,7 +109,6 @@ const setsWon = computed<[number, number]>(() => [
   d.value.setResults.filter((r) => r.winner === 0).length,
   d.value.setResults.filter((r) => r.winner === 1).length,
 ])
-const bestOf = computed(() => data.value.config.setsToWin * 2 - 1)
 // 发球员在示意图中的左右（以裁判椅为参照的左区/右区）
 const serverLeft = computed(() => (d.value.serverTeam === 0 ? d.value.team0Left : !d.value.team0Left))
 
@@ -117,34 +118,39 @@ const alert = computed<{ text: string; kind: 'warn' | 'info' | 'ok' }>(() => {
   const doublesV = doubles.value
   if (dv.matchOver && dv.matchWinner !== null) {
     const end = data.value.ended
-    const how = end ? `（${END_REASON_LABELS[end.reason]}${end.note ? '：' + end.note : ''}）` : ''
+    const how = end
+      ? t('alert.matchOverHow', {
+          reason: endReasonLabel(end.reason),
+          note: end.note ? t('alert.note', { note: end.note }) : '',
+        })
+      : ''
     return {
-      text: `比赛结束 · ${teamName(data.value.players, dv.matchWinner, doublesV)} 获胜${how}`,
+      text: t('alert.matchOver', { name: teamName(data.value.players, dv.matchWinner, doublesV) }) + how,
       kind: 'ok',
     }
   }
   if (dv.changeEndsPending) {
     return {
-      text: '请换边（场地图站位已交换）' + (dv.inTiebreak ? '（抢七每 6 分换边）' : ''),
+      text: t('alert.changeEnds') + (dv.inTiebreak ? t('alert.changeEndsTb') : ''),
       kind: 'warn',
     }
   }
   const parts: string[] = []
-  if (dv.matchPointFor !== null) parts.push(`赛点 · ${teamName(data.value.players, dv.matchPointFor, doublesV)}`)
-  else if (dv.setPointFor !== null) parts.push(`盘点 · ${teamName(data.value.players, dv.setPointFor, doublesV)}`)
-  else if (dv.breakPointFor !== null) parts.push(`破发点 · ${teamName(data.value.players, dv.breakPointFor, doublesV)}`)
-  else if (dv.decidingPoint) parts.push('决胜分（平分决胜一分）')
-  else if (dv.gamePointFor !== null) parts.push(`局点 · ${teamName(data.value.players, dv.gamePointFor, doublesV)}`)
+  if (dv.matchPointFor !== null) parts.push(t('alert.matchPoint', { name: teamName(data.value.players, dv.matchPointFor, doublesV) }))
+  else if (dv.setPointFor !== null) parts.push(t('alert.setPoint', { name: teamName(data.value.players, dv.setPointFor, doublesV) }))
+  else if (dv.breakPointFor !== null) parts.push(t('alert.breakPoint', { name: teamName(data.value.players, dv.breakPointFor, doublesV) }))
+  else if (dv.decidingPoint) parts.push(t('alert.decidingPoint'))
+  else if (dv.gamePointFor !== null) parts.push(t('alert.gamePoint', { name: teamName(data.value.players, dv.gamePointFor, doublesV) }))
   if (dv.inTiebreak) {
     const n = dv.points[0] + dv.points[1] + 1
-    parts.push(`抢七第 ${n} 分`)
+    parts.push(t('alert.tbPoint', { n }))
   } else if (dv.nextGameChangeEnds) {
-    parts.push('下一局结束后换边')
+    parts.push(t('alert.nextChangeEnds'))
   }
-  if (paused.value) parts.push('计时已暂停')
-  const text = parts.join(' ｜ ')
+  if (paused.value) parts.push(t('alert.paused'))
+  const text = parts.join(t('common.sep'))
   if (text) return { text, kind: 'warn' }
-  return { text: scoreCallText(dv, data.value.config.noAd, serverName.value), kind: 'info' }
+  return { text: scoreCallText(dv, data.value.config.noAd, serverName.value, callLabels()), kind: 'info' }
 })
 
 function pointsLabel(w: number): string {
@@ -217,6 +223,7 @@ const rows = computed<RowInfo[]>(() => {
     )
       .filter((v, i, a) => a.indexOf(v) === i)
       .slice(0, 3)
+      .map(traitLabel)
     const note = t === 0 ? data.value.players[0].note : dbl ? data.value.players[2].note : data.value.players[1].note
     return {
       color: t === 0 ? c1.value : c2.value,
@@ -241,11 +248,9 @@ function winnerName(w: 0 | 1): string {
 <template>
   <div class="scoring">
     <header class="sb-top">
-      <span class="sb-mode">{{ doubles ? '双打' : '单打' }}</span>
-      <span class="sb-meta">
-        {{ bestOf }} 盘 {{ data.config.setsToWin }} 胜 · {{ data.config.noAd ? '无占先' : '占先制' }}
-      </span>
-      <span class="sb-clock" :class="{ paused }" title="比赛用时（暂停时间不计入）">
+      <span class="sb-mode">{{ modeLabel(data.config.mode) }}</span>
+      <span class="sb-meta">{{ formatLabel(data.config) }}</span>
+      <span class="sb-clock" :class="{ paused }" :title="t('scoring.clockTitle')">
         {{ paused ? '⏸ ' : '' }}{{ fmtDur(elapsed) }}
       </span>
       <button
@@ -253,31 +258,31 @@ function winnerName(w: 0 | 1): string {
         :disabled="d.matchOver"
         @click="paused ? store.resumeClock() : store.pauseClock()"
       >
-        {{ paused ? '继续计时' : '暂停计时' }}
+        {{ paused ? t('scoring.resume') : t('scoring.pause') }}
       </button>
       <button
         class="sb-undo"
         :disabled="!lastPoint && !data.ended"
         @click="store.undo(); sheet = null"
       >
-        撤销一分
+        {{ t('scoring.undo') }}
       </button>
     </header>
 
     <div class="scoreboard">
       <div class="sb-cols">
         <span class="sb-col" style="grid-column: 1 / 3"></span>
-        <span class="sb-col">盘</span>
-        <span class="sb-col">局</span>
-        <span class="sb-col">分</span>
+        <span class="sb-col">{{ t('scoring.colSets') }}</span>
+        <span class="sb-col">{{ t('scoring.colGames') }}</span>
+        <span class="sb-col">{{ t('scoring.colPoints') }}</span>
       </div>
       <div
-        v-for="(row, t) in rows"
+        v-for="(row, team) in rows"
         :key="t"
         class="sb-row"
         :class="{
-          serving: d.serverTeam === t,
-          win: d.matchOver && d.matchWinner === t,
+          serving: d.serverTeam === team,
+          win: d.matchOver && d.matchWinner === team,
         }"
         :style="{ '--tc': row.color.main }"
       >
@@ -288,18 +293,19 @@ function winnerName(w: 0 | 1): string {
         <div class="sb-player">
           <div class="sb-name">
             {{ row.name }}
-            <span v-if="d.serverTeam === t && !d.matchOver" class="sb-serve-tag">发球</span>
+            <span v-if="d.serverTeam === team && !d.matchOver" class="sb-serve-tag">{{ t('scoring.serving') }}</span>
           </div>
           <div class="sb-traits">{{ row.traits }}</div>
         </div>
-        <span class="sb-val v-sets">{{ setsWon[t] }}</span>
-        <span class="sb-val v-games">{{ d.games[t] }}</span>
-        <span class="sb-val v-points">{{ pointsLabel(t) }}</span>
+        <span class="sb-val v-sets">{{ setsWon[team] }}</span>
+        <span class="sb-val v-games">{{ d.games[team] }}</span>
+        <span class="sb-val v-points">{{ pointsLabel(team) }}</span>
       </div>
       <div class="sb-foot">
         <span class="sb-call">
-          {{ scoreCallText(d, data.config.noAd, serverName) }} ·
-          {{ d.serveSide === 'deuce' ? '平分区' : '占先区' }}（{{ serverLeft ? '左区' : '右区' }}，以裁判椅为参照）
+          {{ scoreCallText(d, data.config.noAd, serverName, callLabels()) }} ·
+          {{ d.serveSide === 'deuce' ? t('scoring.deuceCourt') : t('scoring.adCourt')
+          }}{{ t('scoring.sideNote', { side: serverLeft ? t('scoring.left') : t('scoring.right') }) }}
         </span>
         <span v-if="setDetail" class="sb-sets-detail">{{ setDetail }}</span>
       </div>
@@ -323,8 +329,8 @@ function winnerName(w: 0 | 1): string {
             :disabled="d.matchOver || paused"
             @click="onBigButton(0)"
           >
-            <span class="big-label">{{ teamName(data.players, 0, doubles) }} 得分</span>
-            <span class="big-sub">{{ store.uiMode === 'quick' ? '点击后可补细分标记' : '点击后选择该分细节' }}</span>
+            <span class="big-label">{{ t('scoring.pointBtn', { name: teamName(data.players, 0, doubles) }) }}</span>
+            <span class="big-sub">{{ store.uiMode === 'quick' ? t('scoring.subQuick') : t('scoring.subDetailed') }}</span>
           </button>
           <button
             class="big-btn"
@@ -332,76 +338,77 @@ function winnerName(w: 0 | 1): string {
             :disabled="d.matchOver || paused"
             @click="onBigButton(1)"
           >
-            <span class="big-label">{{ teamName(data.players, 1, doubles) }} 得分</span>
-            <span class="big-sub">{{ store.uiMode === 'quick' ? '点击后可补细分标记' : '点击后选择该分细节' }}</span>
+            <span class="big-label">{{ t('scoring.pointBtn', { name: teamName(data.players, 1, doubles) }) }}</span>
+            <span class="big-sub">{{ store.uiMode === 'quick' ? t('scoring.subQuick') : t('scoring.subDetailed') }}</span>
           </button>
         </div>
 
         <div class="chips-rows">
           <div class="chips-title">
-            <span class="chips-title-label">标记上一分</span>
+            <span class="chips-title-label">{{ t('scoring.tagLast') }}</span>
             <span v-if="lastPoint" class="chips-target">
-              第 {{ lastPoint.seq }} 分 · {{ winnerName(lastPoint.winner).split(' / ')[0] }} 得分 · 当前：{{
-                END_TYPE_LABELS[lastPoint.endType]
+              {{
+                t('scoring.tagTarget', {
+                  seq: lastPoint.seq,
+                  name: winnerName(lastPoint.winner).split(' / ')[0],
+                  endType: endTypeLabel(lastPoint.endType),
+                })
               }}
-              <template v-if="!lastPoint.firstServeIn"> · 一发失误</template>
-              <template v-if="lastPoint.lets > 0"> · 擦网×{{ lastPoint.lets }}</template>
+              <template v-if="!lastPoint.firstServeIn"> · {{ t('scoring.firstServeFault') }}</template>
+              <template v-if="lastPoint.lets > 0"> · {{ t('scoring.lets', { n: lastPoint.lets }) }}</template>
             </span>
-            <span v-else class="chips-target">暂无得分记录，先点上方大按钮记分</span>
+            <span v-else class="chips-target">{{ t('scoring.tagEmpty') }}</span>
           </div>
-          <div class="chips-hint">得分方式（以得分方视角标记这一分如何结束）</div>
+          <div class="chips-hint">{{ t('scoring.chipsHint') }}</div>
           <div class="chip-row">
             <button
               v-for="c in END_CHIPS.slice(0, 4)"
-              :key="c.key"
+              :key="c"
               class="chip action"
-              :class="{ on: lastPoint?.endType === c.key }"
-              :disabled="!chipAllowed(c.key, lastPoint)"
-              @click="setEnd(c.key)"
+              :class="{ on: lastPoint?.endType === c }"
+              :disabled="!chipAllowed(c, lastPoint)"
+              @click="setEnd(c)"
             >
-              {{ c.label }}
+              {{ endChipLabel(c) }}
             </button>
           </div>
           <div class="chip-row">
             <button
               v-for="c in END_CHIPS.slice(4, 6)"
-              :key="c.key"
+              :key="c"
               class="chip action"
-              :class="{ on: lastPoint?.endType === c.key }"
-              :disabled="!chipAllowed(c.key, lastPoint)"
-              @click="setEnd(c.key)"
+              :class="{ on: lastPoint?.endType === c }"
+              :disabled="!chipAllowed(c, lastPoint)"
+              @click="setEnd(c)"
             >
-              {{ c.label }}
+              {{ endChipLabel(c) }}
             </button>
             <button
               class="chip action"
               :disabled="!lastPoint || lastPoint.firstServeIn === false"
               @click="store.updateLastPoint({ firstServeIn: false })"
             >
-              一发失误
+              {{ t('scoring.firstServeFault') }}
             </button>
             <button
               class="chip action"
               :disabled="!lastPoint"
               @click="store.updateLastPoint({ lets: (lastPoint?.lets ?? 0) + 1 })"
             >
-              擦网 +1
+              {{ t('scoring.letPlus') }}
             </button>
           </div>
-          <div class="chips-hint">下面两项是发球事件，同样记录到上一分</div>
+          <div class="chips-hint">{{ t('scoring.chipsHint2') }}</div>
         </div>
 
         <div class="recent-strip">
-          <span class="recent-label">本局</span>
-          <span v-if="recent.length === 0" class="recent-empty">暂无记录</span>
+          <span class="recent-label">{{ t('scoring.thisGame') }}</span>
+          <span v-if="recent.length === 0" class="recent-empty">{{ t('scoring.noRecord') }}</span>
           <span v-else class="recent-text">
             {{
               recent
-                .map(
-                  (p) =>
-                    `${data.players[winnerIndex(p.winner)].name.split(' / ')[0]}${
-                      END_TYPE_LABELS[p.endType] === '未标记' ? '得分' : END_TYPE_LABELS[p.endType]
-                    }`
+                .map((p) =>
+                  pointSummary(data.players[winnerIndex(p.winner)].name.split(' / ')[0], p.endType)
                 )
                 .join(' ← ')
             }}
@@ -410,15 +417,15 @@ function winnerName(w: 0 | 1): string {
 
         <div class="mini-stats">
           <div class="mini-card">
-            <span class="mini-label">一发成功率</span>
+            <span class="mini-label">{{ t('scoring.miniFirstServe') }}</span>
             <span class="mini-val">{{ pct(stats[0].firstServeIn, stats[0].servePoints) }} / {{ pct(stats[1].firstServeIn, stats[1].servePoints) }}</span>
           </div>
           <div class="mini-card">
-            <span class="mini-label">ACE / 双误</span>
+            <span class="mini-label">{{ t('scoring.miniAceDf') }}</span>
             <span class="mini-val">{{ stats[0].aces }}/{{ stats[0].doubleFaults }} · {{ stats[1].aces }}/{{ stats[1].doubleFaults }}</span>
           </div>
           <div class="mini-card">
-            <span class="mini-label">制胜 / 失误</span>
+            <span class="mini-label">{{ t('scoring.miniWinErr') }}</span>
             <span class="mini-val">{{ stats[0].winners }}/{{ stats[0].unforcedErrors }} · {{ stats[1].winners }}/{{ stats[1].unforcedErrors }}</span>
           </div>
         </div>
@@ -429,41 +436,41 @@ function winnerName(w: 0 | 1): string {
       <div v-if="sheet === 'supplement' && lastPoint" class="sheet-wrap" @click="closeSheet()">
         <div class="sheet" @click.stop>
           <div class="sheet-title">
-            补充标记 · 第 {{ lastPoint.seq }} 分（{{ winnerName(lastPoint.winner) }} 得分）
+            {{ t('supp.title', { seq: lastPoint.seq, name: winnerName(lastPoint.winner) }) }}
           </div>
-          <div class="sheet-note">所有标记都作用于刚才这一分，以得分方视角记录，选完点「完成」收起。</div>
-          <div class="sheet-label">得分方式（这一分如何结束）</div>
+          <div class="sheet-note">{{ t('supp.note') }}</div>
+          <div class="sheet-label">{{ t('supp.howLabel') }}</div>
           <div class="sheet-row">
             <button
               v-for="c in END_CHIPS"
-              :key="c.key"
+              :key="c"
               class="chip action"
-              :class="{ on: lastPoint.endType === c.key }"
-              :disabled="!chipAllowed(c.key, lastPoint)"
-              @click="setEnd(c.key)"
+              :class="{ on: lastPoint.endType === c }"
+              :disabled="!chipAllowed(c, lastPoint)"
+              @click="setEnd(c)"
             >
-              {{ c.key === 'unknown' ? '清除标记' : c.label }}
+              {{ c === 'unknown' ? t('chip.clear') : endChipLabel(c) }}
             </button>
           </div>
-          <div class="sheet-label">发球事件（这一分的发球过程）</div>
+          <div class="sheet-label">{{ t('supp.serveLabel') }}</div>
           <div class="sheet-row">
             <button
               class="chip action"
               :class="{ on: !lastPoint.firstServeIn }"
               @click="store.updateLastPoint({ firstServeIn: !lastPoint.firstServeIn })"
             >
-              一发{{ lastPoint.firstServeIn ? '失误' : '进球' }}
+              {{ lastPoint.firstServeIn ? t('scoring.firstServeFault') : t('scoring.firstServeIn') }}
             </button>
             <button class="chip action" @click="store.updateLastPoint({ lets: lastPoint.lets + 1 })">
-              擦网重发 +1（当前 {{ lastPoint.lets }}）
+              {{ t('supp.letPlus', { n: lastPoint.lets }) }}
             </button>
           </div>
-          <div class="sheet-label">纠正</div>
+          <div class="sheet-label">{{ t('supp.fix') }}</div>
           <div class="sheet-row">
-            <button class="chip action danger" @click="store.undo(); closeSheet()">撤销本分</button>
+            <button class="chip action danger" @click="store.undo(); closeSheet()">{{ t('supp.undoPoint') }}</button>
           </div>
           <div class="sheet-actions">
-            <button class="btn primary small" @click="closeSheet()">完成</button>
+            <button class="btn primary small" @click="closeSheet()">{{ t('common.done') }}</button>
           </div>
         </div>
       </div>
@@ -471,26 +478,26 @@ function winnerName(w: 0 | 1): string {
       <div v-if="sheet === 'draft' && draft" class="sheet-wrap" @click="closeSheet()">
         <div class="sheet" @click.stop>
           <div class="sheet-title">
-            记一分 · {{ winnerName(draft.winner) }}得分
+            {{ t('draft.title', { name: winnerName(draft.winner) }) }}
           </div>
-          <div class="sheet-label">发球（{{ serverName }}发球）</div>
+          <div class="sheet-label">{{ t('draft.serveLabel', { name: serverName }) }}</div>
           <div class="sheet-row">
             <button
               class="chip action"
               :class="{ on: draft.firstServeIn }"
               @click="setDraft({ firstServeIn: true, secondServeIn: null, endType: draft.endType === 'double_fault' ? 'unknown' : draft.endType })"
             >
-              一发进球
+              {{ t('scoring.firstServeIn') }}
             </button>
             <button
               class="chip action"
               :class="{ on: !draft.firstServeIn }"
               @click="draftFirstServeFault"
             >
-              一发失误
+              {{ t('scoring.firstServeFault') }}
             </button>
             <button class="chip action" @click="setDraft({ lets: draft.lets + 1 })">
-              擦网重发 +1（{{ draft.lets }}）
+              {{ t('supp.letPlus', { n: draft.lets }) }}
             </button>
           </div>
           <div v-if="!draft.firstServeIn" class="sheet-row">
@@ -499,30 +506,30 @@ function winnerName(w: 0 | 1): string {
               :class="{ on: draft.secondServeIn === true }"
               @click="setDraft({ secondServeIn: true, endType: draft.endType === 'double_fault' ? 'unknown' : draft.endType })"
             >
-              二发进球
+              {{ t('draft.secondIn') }}
             </button>
             <button
               class="chip action"
               :class="{ on: draft.secondServeIn === false }"
               :disabled="draftServerWon"
-              :title="draftServerWon ? '发球方得分，不可能是双误' : ''"
+              :title="draftServerWon ? t('draft.secondFaultTitle') : ''"
               @click="setDraft({ secondServeIn: false, endType: 'double_fault' })"
             >
-              二发失误（双误）
+              {{ t('draft.secondFault') }}
             </button>
           </div>
           <template v-if="draft.secondServeIn !== false">
-            <div class="sheet-label">该分结束方式</div>
+            <div class="sheet-label">{{ t('draft.howLabel') }}</div>
             <div class="sheet-row">
               <button
-                v-for="c in END_CHIPS.filter((x) => x.key !== 'double_fault')"
-                :key="c.key"
+                v-for="c in END_CHIPS.filter((x) => x !== 'double_fault')"
+                :key="c"
                 class="chip action"
-                :class="{ on: draft.endType === c.key }"
-                :disabled="!endTypeAllowed(c.key, draftServerWon)"
-                @click="setDraft({ endType: c.key })"
+                :class="{ on: draft.endType === c }"
+                :disabled="!endTypeAllowed(c, draftServerWon)"
+                @click="setDraft({ endType: c })"
               >
-                {{ c.label }}
+                {{ endChipLabel(c) }}
               </button>
             </div>
           </template>
@@ -532,11 +539,11 @@ function winnerName(w: 0 | 1): string {
               :disabled="!draft.firstServeIn && draft.secondServeIn === null"
               @click="confirmDraft"
             >
-              确认记录
+              {{ t('draft.confirm') }}
             </button>
-            <button class="btn ghost" @click="closeSheet()">取消</button>
+            <button class="btn ghost" @click="closeSheet()">{{ t('common.cancel') }}</button>
           </div>
-          <div v-if="store.speechOn" class="sheet-note">记录后自动语音报分</div>
+          <div v-if="store.speechOn" class="sheet-note">{{ t('draft.speechNote') }}</div>
         </div>
       </div>
     </Teleport>
