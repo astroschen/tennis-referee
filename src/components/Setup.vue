@@ -34,6 +34,7 @@ const finalSetFormat = ref<MatchConfig['finalSetFormat']>('tiebreak')
 const firstServer = ref<0 | 1>(0)
 const firstServerPlayer = ref<[number, number]>([0, 0])
 const team0Left = ref(true)
+const changeEnds = ref(true)
 
 function switchMode(m: Mode) {
   mode.value = m
@@ -72,6 +73,7 @@ function start() {
       firstServer: firstServer.value,
       firstServerPlayer: [firstServerPlayer.value[0], firstServerPlayer.value[1]],
       team0Left: team0Left.value,
+      changeEnds: changeEnds.value,
     },
     built
   )
@@ -121,6 +123,7 @@ function start() {
         </div>
         <label class="form-label">{{ t('format.gamesLabelTb', { n: gamesPerSet }) }}</label>
         <div class="seg">
+          <button :class="{ on: gamesPerSet === 3 }" @click="gamesPerSet = 3">{{ t('format.first3') }}</button>
           <button :class="{ on: gamesPerSet === 4 }" @click="gamesPerSet = 4">{{ t('format.first4') }}</button>
           <button :class="{ on: gamesPerSet === 6 }" @click="gamesPerSet = 6">{{ t('format.first6') }}</button>
         </div>
@@ -131,6 +134,7 @@ function start() {
         </div>
         <label class="form-label">{{ t('format.finalLabel') }}{{ setsToWin === 1 ? t('format.finalOnly') : '' }}</label>
         <div class="seg">
+          <button :class="{ on: finalSetFormat === 'tb5' }" @click="finalSetFormat = 'tb5'">{{ t('format.tb5') }}</button>
           <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">{{ t('format.tb7') }}</button>
           <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">{{ t('format.superTb10') }}</button>
           <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">{{ t('format.long2') }}</button>
@@ -139,6 +143,11 @@ function start() {
         <div class="seg">
           <button :class="{ on: !tbNoAd }" @click="tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
           <button :class="{ on: tbNoAd }" @click="tbNoAd = true">{{ t('format.tbNoAd') }}</button>
+        </div>
+        <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
+        <div class="seg">
+          <button :class="{ on: changeEnds }" @click="changeEnds = true">{{ t('format.changeEndsOn') }}</button>
+          <button :class="{ on: !changeEnds }" @click="changeEnds = false">{{ t('format.changeEndsOff') }}</button>
         </div>
       </div>
     </template>

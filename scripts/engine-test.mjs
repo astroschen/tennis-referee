@@ -90,6 +90,11 @@ console.log('▶ 奇数局后换边（规则：第 1、3、5…局后换边）')
   const d2 = derive(cfg, log)
   check('第 3 局后换边提示', d2.changeEndsPending === true, `games=${d2.games}`)
   check('换边后 A 队站位换回', d2.team0Left === true)
+
+  const dNoCE = derive({ ...cfg, changeEnds: false }, log)
+  check('changeEnds=false 时不提示换边', dNoCE.changeEndsPending === false)
+  check('changeEnds=false 时不提示下一局换边', dNoCE.nextGameChangeEnds === false)
+  check('changeEnds=false 时站位始终不变', dNoCE.team0Left === true)
 }
 
 console.log('▶ 6-6 抢七')
@@ -142,9 +147,9 @@ console.log('▶ 抢七 1 分决胜制（tbNoAd）')
   check('tbNoAd=false 时 7-6 仍在抢七', dEndStd.inTiebreak === true && dEndStd.setPointFor === 0)
 }
 
-console.log('▶ 超级抢十不受 tbNoAd 影响')
+console.log('▶ 超级抢十受 tbNoAd 控制')
 {
-  const cfg = { mode: 'singles', setsToWin: 1, gamesPerSet: 6, noAd: false, tbNoAd: true, finalSetFormat: 'super_tb', firstServer: 0 }
+  const cfg = { mode: 'singles', setsToWin: 1, gamesPerSet: 6, noAd: false, finalSetFormat: 'super_tb', firstServer: 0 }
   const log = []
   let seq = 0
   const winners = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1]
@@ -158,11 +163,45 @@ console.log('▶ 超级抢十不受 tbNoAd 影响')
     const d1 = derive(cfg, log)
     log.push(mkPoint(++seq, 1, d1.serverTeam))
   }
-  const d99 = derive(cfg, log)
-  check('超级抢十 9-9 不触发 1 分决胜', d99.decidingPoint === false)
-  const log109 = [...log, mkPoint(++seq, 0, d99.serverTeam)]
-  const d109 = derive(cfg, log109)
-  check('超级抢十 10-9 仍需净胜 2 分', d109.inTiebreak === true && d109.matchOver === false)
+  const d99Std = derive({ ...cfg, tbNoAd: false }, log)
+  check('超级抢十 tbNoAd=false 时 9-9 不触发决胜分', d99Std.decidingPoint === false)
+  const d99NoAd = derive({ ...cfg, tbNoAd: true }, log)
+  check('超级抢十 tbNoAd=true 时 9-9 触发决胜分', d99NoAd.decidingPoint === true)
+
+  const log109 = [...log, mkPoint(++seq, 0, d99NoAd.serverTeam)]
+  const d109Std = derive({ ...cfg, tbNoAd: false }, log109)
+  check('超级抢十 tbNoAd=false 时 10-9 仍需净胜 2 分', d109Std.inTiebreak === true && d109Std.matchOver === false)
+  const d109NoAd = derive({ ...cfg, tbNoAd: true }, log109)
+  check('超级抢十 tbNoAd=true 时 10-9 直接获胜', d109NoAd.matchOver === true && d109NoAd.matchWinner === 0)
+}
+
+console.log('▶ 先胜 3 局与决胜盘抢五（tb5）')
+{
+  const cfg = { mode: 'singles', setsToWin: 1, gamesPerSet: 3, noAd: false, finalSetFormat: 'tb5', firstServer: 0 }
+  const log = []
+  let seq = 0
+  // 3-3 进入抢五
+  const winners = [0, 1, 0, 1, 0, 1]
+  for (let g = 0; g < 6; g++) {
+    const server = g % 2
+    for (let p = 0; p < 4; p++) log.push(mkPoint(++seq, winners[g], server))
+  }
+  const dTb = derive(cfg, log)
+  check('3 局制 3-3 进入抢局', dTb.inTiebreak === true && dTb.games[0] === 3 && dTb.games[1] === 3)
+
+  // 抢五打到 4-4
+  for (let i = 0; i < 4; i++) {
+    const d0 = derive(cfg, log)
+    log.push(mkPoint(++seq, 0, d0.serverTeam))
+    const d1 = derive(cfg, log)
+    log.push(mkPoint(++seq, 1, d1.serverTeam))
+  }
+  check('抢五 tbNoAd=false 时 4-4 不触发决胜分', derive({ ...cfg, tbNoAd: false }, log).decidingPoint === false)
+  check('抢五 tbNoAd=true 时 4-4 触发决胜分', derive({ ...cfg, tbNoAd: true }, log).decidingPoint === true)
+
+  const log54 = [...log, mkPoint(++seq, 0, derive(cfg, log).serverTeam)]
+  check('抢五 tbNoAd=false 时 5-4 继续', derive({ ...cfg, tbNoAd: false }, log54).matchOver === false)
+  check('抢五 tbNoAd=true 时 5-4 获胜', derive({ ...cfg, tbNoAd: true }, log54).matchOver === true)
 }
 
 console.log('▶ 双打先发球员轮转')

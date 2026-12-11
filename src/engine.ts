@@ -1,4 +1,4 @@
-import type { MatchConfig, MatchEnd, PointRecord } from './types'
+import type { FinalSetFormat, MatchConfig, MatchEnd, PointRecord } from './types'
 
 export const POINT_LABELS = ['0', '15', '30', '40']
 
@@ -52,9 +52,14 @@ export function winsSet(g: number, o: number, gamesPerSet: number): boolean {
   return g >= gamesPerSet && g - o >= 2
 }
 
-export function winsTiebreak(p: number, o: number, isSuper: boolean, tbNoAd: boolean): boolean {
-  const target = isSuper ? 10 : 7
-  const margin = !isSuper && tbNoAd ? 1 : 2
+export function tiebreakTargetOf(fmt: FinalSetFormat): 5 | 7 | 10 {
+  if (fmt === 'tb5') return 5
+  if (fmt === 'super_tb') return 10
+  return 7
+}
+
+export function winsTiebreak(p: number, o: number, target: number, tbNoAd: boolean): boolean {
+  const margin = tbNoAd ? 1 : 2
   return p >= target && p - o >= margin
 }
 
@@ -117,7 +122,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   let games: [number, number] = [0, 0]
   let points: [number, number] = [0, 0]
   let inTiebreak = false
-  let inSuperTB = false
+  let tbTarget: 5 | 7 | 10 = 7
   let globalGames = 0
   let serveCount: [number, number] = [0, 0]
   let tbSegments: [number, number] = [0, 0]
@@ -128,9 +133,11 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   let sideFlips = 0
   let gameJustEnded = false
   let setJustEnded = false
+  const useChangeEnds = config.changeEnds ?? true
 
   // 每次触发换边事件：提示置位 + 站位交换计数（场地图随事件立即交换）
   function markChangeEnds() {
+    if (!useChangeEnds) return
     changeEndsPending = true
     sideFlips++
   }
@@ -152,7 +159,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
     points[w]++
 
     if (inTiebreak) {
-      if (winsTiebreak(points[w], points[1 - w], inSuperTB, !!config.tbNoAd)) {
+      if (winsTiebreak(points[w], points[1 - w], tbTarget, !!config.tbNoAd)) {
         games[w]++
         globalGames++
         serveCount[server]++
@@ -169,7 +176,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
         games = [0, 0]
         setIdx++
         inTiebreak = false
-        inSuperTB = false
+        tbTarget = 7
         tbSegments = [0, 0]
         prevServerTeam = null
         const setsWon = setResults.filter((r) => r.winner === w).length
@@ -207,7 +214,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
           fmt !== 'long'
         ) {
           inTiebreak = true
-          inSuperTB = fmt === 'super_tb'
+          tbTarget = tiebreakTargetOf(fmt)
           tbSegments = [0, 0]
           prevServerTeam = null
         } else if ((games[0] + games[1]) % 2 === 1) {
@@ -246,7 +253,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   function nextWinsGame(w: 0 | 1): boolean {
     const p = points[w] + 1
     const o = points[1 - w]
-    if (inTiebreak) return winsTiebreak(p, o, inSuperTB, !!config.tbNoAd)
+    if (inTiebreak) return winsTiebreak(p, o, tbTarget, !!config.tbNoAd)
     return winsGame(p, o, config.noAd)
   }
 
@@ -277,7 +284,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   let breakPointFor: 0 | 1 | null = null
   if (gamePointFor !== null && gamePointFor !== serverTeam) breakPointFor = gamePointFor
 
-  const nextGameChangeEnds = active && !inTiebreak && (games[0] + games[1]) % 2 === 0
+  const nextGameChangeEnds = active && useChangeEnds && !inTiebreak && (games[0] + games[1]) % 2 === 0
   const startLeft = config.team0Left ?? true
   const team0Left = sideFlips % 2 === 0 ? startLeft : !startLeft
 
@@ -287,7 +294,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
     games,
     points,
     inTiebreak,
-    inSuperTB,
+    inSuperTB: inTiebreak && tbTarget === 10,
     serverTeam,
     serverPlayerIdx,
     serveSide,

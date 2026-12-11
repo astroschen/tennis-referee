@@ -94,11 +94,12 @@ function confirmNewMatch() {
 }
 
 // ---- 赛制调整 ----
-// 草稿里 tbNoAd / firstServerPlayer / team0Left 一定有值（MatchConfig 里是可选的）
-type ConfigDraft = Omit<MatchConfig, 'mode' | 'tbNoAd' | 'firstServerPlayer' | 'team0Left'> & {
+// 草稿里 tbNoAd / firstServerPlayer / team0Left / changeEnds 一定有值（MatchConfig 里是可选的）
+type ConfigDraft = Omit<MatchConfig, 'mode' | 'tbNoAd' | 'firstServerPlayer' | 'team0Left' | 'changeEnds'> & {
   tbNoAd: boolean
   firstServerPlayer: [number, number]
   team0Left: boolean
+  changeEnds: boolean
 }
 
 const cfg = ref<ConfigDraft>({
@@ -110,6 +111,7 @@ const cfg = ref<ConfigDraft>({
   firstServer: 0,
   firstServerPlayer: [0, 0],
   team0Left: true,
+  changeEnds: true,
 })
 
 watch(
@@ -126,6 +128,7 @@ watch(
       firstServer: c.firstServer,
       firstServerPlayer: [c.firstServerPlayer?.[0] ?? 0, c.firstServerPlayer?.[1] ?? 0],
       team0Left: c.team0Left ?? true,
+      changeEnds: c.changeEnds ?? true,
     }
   },
   { immediate: true }
@@ -260,6 +263,7 @@ function fmtTime(ts: number): string {
       </div>
       <label class="form-label">{{ t('format.gamesLabel') }}</label>
       <div class="seg">
+        <button :class="{ on: cfg.gamesPerSet === 3 }" @click="cfg.gamesPerSet = 3">{{ t('format.first3') }}</button>
         <button :class="{ on: cfg.gamesPerSet === 4 }" @click="cfg.gamesPerSet = 4">{{ t('format.first4') }}</button>
         <button :class="{ on: cfg.gamesPerSet === 6 }" @click="cfg.gamesPerSet = 6">{{ t('format.first6') }}</button>
       </div>
@@ -270,6 +274,7 @@ function fmtTime(ts: number): string {
       </div>
       <label class="form-label">{{ t('format.finalLabel') }}</label>
       <div class="seg">
+        <button :class="{ on: cfg.finalSetFormat === 'tb5' }" @click="cfg.finalSetFormat = 'tb5'">{{ t('format.tb5Short') }}</button>
         <button :class="{ on: cfg.finalSetFormat === 'tiebreak' }" @click="cfg.finalSetFormat = 'tiebreak'">{{ t('format.tb') }}</button>
         <button :class="{ on: cfg.finalSetFormat === 'super_tb' }" @click="cfg.finalSetFormat = 'super_tb'">{{ t('format.superTb') }}</button>
         <button :class="{ on: cfg.finalSetFormat === 'long' }" @click="cfg.finalSetFormat = 'long'">{{ t('format.long') }}</button>
@@ -278,6 +283,11 @@ function fmtTime(ts: number): string {
       <div class="seg">
         <button :class="{ on: !cfg.tbNoAd }" @click="cfg.tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
         <button :class="{ on: cfg.tbNoAd }" @click="cfg.tbNoAd = true">{{ t('format.tbNoAd') }}</button>
+      </div>
+      <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
+      <div class="seg">
+        <button :class="{ on: cfg.changeEnds }" @click="cfg.changeEnds = true">{{ t('format.changeEndsOn') }}</button>
+        <button :class="{ on: !cfg.changeEnds }" @click="cfg.changeEnds = false">{{ t('format.changeEndsOff') }}</button>
       </div>
       <label class="form-label">{{ t('format.firstServer') }}</label>
       <div class="seg">

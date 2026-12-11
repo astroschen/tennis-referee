@@ -1,5 +1,5 @@
 import type { MatchConfig, PointRecord } from './types'
-import { winsGame, winsSet, winsTiebreak } from './engine'
+import { tiebreakTargetOf, winsGame, winsSet, winsTiebreak } from './engine'
 
 export interface TeamStats {
   pointsWon: number
@@ -52,12 +52,12 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
   let points: [number, number] = [0, 0]
   let setIdx = 0
   let inTB = false
-  let inSuper = false
+  let tbTarget: 5 | 7 | 10 = 7
 
   const nextWinsGame = (w: 0 | 1): boolean => {
     const p = points[w] + 1
     const o = points[1 - w]
-    if (inTB) return winsTiebreak(p, o, inSuper, !!config.tbNoAd)
+    if (inTB) return winsTiebreak(p, o, tbTarget, !!config.tbNoAd)
     return winsGame(p, o, config.noAd)
   }
 
@@ -89,13 +89,13 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
 
     points[w]++
     if (inTB) {
-      if (winsTiebreak(points[w], points[1 - w], inSuper, !!config.tbNoAd)) {
+      if (winsTiebreak(points[w], points[1 - w], tbTarget, !!config.tbNoAd)) {
         st[w].gamesWon++
         games = [0, 0]
         points = [0, 0]
         setIdx++
         inTB = false
-        inSuper = false
+        tbTarget = 7
       }
     } else if (winsGame(points[w], points[1 - w], config.noAd)) {
       st[pt.server].serviceGames++
@@ -114,7 +114,7 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
         fmt !== 'long'
       ) {
         inTB = true
-        inSuper = fmt === 'super_tb'
+        tbTarget = tiebreakTargetOf(fmt)
       }
     }
   }

@@ -32,14 +32,14 @@ export interface PointRecord {
   ts: number
 }
 
-export type FinalSetFormat = 'tiebreak' | 'super_tb' | 'long'
+export type FinalSetFormat = 'tb5' | 'tiebreak' | 'super_tb' | 'long'
 
 export interface MatchConfig {
   mode: Mode
   setsToWin: number
   gamesPerSet: number
   noAd: boolean
-  /** 抢七（7 分）时是否采用 1 分决胜制（6-6 后一分定胜负，先到 7 分即胜），默认 false */
+  /** 抢局（抢五 / 抢七 / 抢十）时是否采用 1 分决胜制（平分后一分定胜负，先到目标分即胜），默认 false */
   tbNoAd?: boolean
   finalSetFormat: FinalSetFormat
   firstServer: 0 | 1
@@ -47,6 +47,8 @@ export interface MatchConfig {
   firstServerPlayer?: [number, number]
   /** 开赛时 0 队（A 方）是否在左半场（示意图视角），默认 true */
   team0Left?: boolean
+  /** 是否启用换边规则（奇数局后及抢局每 6 分换边），默认 true */
+  changeEnds?: boolean
 }
 
 /** 提前结束（退赛 / 弃权） */

@@ -53,7 +53,7 @@ const END_TYPES: EndType[] = [
   'unforced_error',
   'forced_error',
 ]
-const FINAL_FORMATS: MatchConfig['finalSetFormat'][] = ['tiebreak', 'super_tb', 'long']
+const FINAL_FORMATS: MatchConfig['finalSetFormat'][] = ['tb5', 'tiebreak', 'super_tb', 'long']
 const END_REASONS: MatchEnd['reason'][] = ['retired', 'default']
 
 export function teamName(players: Player[], team: 0 | 1, doubles: boolean): string {
@@ -109,6 +109,10 @@ function validateConfig(c: any): Validated<MatchConfig> {
   if (c.team0Left !== undefined) {
     if (typeof c.team0Left !== 'boolean') return { ok: false, error: t('err.team0Left') }
     out.team0Left = c.team0Left
+  }
+  if (c.changeEnds !== undefined) {
+    if (typeof c.changeEnds !== 'boolean') return { ok: false, error: t('err.changeEnds') }
+    out.changeEnds = c.changeEnds
   }
   return { ok: true, value: out }
 }
@@ -232,6 +236,7 @@ function loosenStored(d: any): MatchData | null {
     config.firstServerPlayer = [f[0], f[1]]
   }
   if (typeof c.team0Left === 'boolean') config.team0Left = c.team0Left
+  if (typeof c.changeEnds === 'boolean') config.changeEnds = c.changeEnds
 
   const want = config.mode === 'doubles' ? 4 : 2
   if (!Array.isArray(d.players) || d.players.length !== want) return null
