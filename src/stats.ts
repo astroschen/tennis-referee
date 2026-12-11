@@ -1,5 +1,5 @@
 import type { MatchConfig, PointRecord } from './types'
-import { winsGame, winsSet } from './engine'
+import { winsGame, winsSet, winsTiebreak } from './engine'
 
 export interface TeamStats {
   pointsWon: number
@@ -57,7 +57,7 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
   const nextWinsGame = (w: 0 | 1): boolean => {
     const p = points[w] + 1
     const o = points[1 - w]
-    if (inTB) return p >= (inSuper ? 10 : 7) && p - o >= 2
+    if (inTB) return winsTiebreak(p, o, inSuper, !!config.tbNoAd)
     return winsGame(p, o, config.noAd)
   }
 
@@ -89,8 +89,7 @@ export function computeStats(config: MatchConfig, log: PointRecord[]): [TeamStat
 
     points[w]++
     if (inTB) {
-      const target = inSuper ? 10 : 7
-      if (points[w] >= target && points[w] - points[1 - w] >= 2) {
+      if (winsTiebreak(points[w], points[1 - w], inSuper, !!config.tbNoAd)) {
         st[w].gamesWon++
         games = [0, 0]
         points = [0, 0]

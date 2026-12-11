@@ -94,8 +94,9 @@ function confirmNewMatch() {
 }
 
 // ---- 赛制调整 ----
-// 草稿里 firstServerPlayer / team0Left 一定有值（MatchConfig 里是可选的）
-type ConfigDraft = Omit<MatchConfig, 'mode' | 'firstServerPlayer' | 'team0Left'> & {
+// 草稿里 tbNoAd / firstServerPlayer / team0Left 一定有值（MatchConfig 里是可选的）
+type ConfigDraft = Omit<MatchConfig, 'mode' | 'tbNoAd' | 'firstServerPlayer' | 'team0Left'> & {
+  tbNoAd: boolean
   firstServerPlayer: [number, number]
   team0Left: boolean
 }
@@ -104,6 +105,7 @@ const cfg = ref<ConfigDraft>({
   setsToWin: 2,
   gamesPerSet: 6,
   noAd: false,
+  tbNoAd: false,
   finalSetFormat: 'tiebreak',
   firstServer: 0,
   firstServerPlayer: [0, 0],
@@ -119,6 +121,7 @@ watch(
       setsToWin: c.setsToWin,
       gamesPerSet: c.gamesPerSet,
       noAd: c.noAd,
+      tbNoAd: c.tbNoAd ?? false,
       finalSetFormat: c.finalSetFormat,
       firstServer: c.firstServer,
       firstServerPlayer: [c.firstServerPlayer?.[0] ?? 0, c.firstServerPlayer?.[1] ?? 0],
@@ -270,6 +273,11 @@ function fmtTime(ts: number): string {
         <button :class="{ on: cfg.finalSetFormat === 'tiebreak' }" @click="cfg.finalSetFormat = 'tiebreak'">{{ t('format.tb') }}</button>
         <button :class="{ on: cfg.finalSetFormat === 'super_tb' }" @click="cfg.finalSetFormat = 'super_tb'">{{ t('format.superTb') }}</button>
         <button :class="{ on: cfg.finalSetFormat === 'long' }" @click="cfg.finalSetFormat = 'long'">{{ t('format.long') }}</button>
+      </div>
+      <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
+      <div class="seg">
+        <button :class="{ on: !cfg.tbNoAd }" @click="cfg.tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
+        <button :class="{ on: cfg.tbNoAd }" @click="cfg.tbNoAd = true">{{ t('format.tbNoAd') }}</button>
       </div>
       <label class="form-label">{{ t('format.firstServer') }}</label>
       <div class="seg">

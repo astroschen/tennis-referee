@@ -29,6 +29,7 @@ const players = ref<PlayerDraft[]>(toDraft(DEFAULT_PLAYERS_SINGLES))
 const setsToWin = ref(2)
 const gamesPerSet = ref(6)
 const noAd = ref(false)
+const tbNoAd = ref(false)
 const finalSetFormat = ref<MatchConfig['finalSetFormat']>('tiebreak')
 const firstServer = ref<0 | 1>(0)
 const firstServerPlayer = ref<[number, number]>([0, 0])
@@ -66,6 +67,7 @@ function start() {
       setsToWin: setsToWin.value,
       gamesPerSet: gamesPerSet.value,
       noAd: noAd.value,
+      tbNoAd: tbNoAd.value,
       finalSetFormat: finalSetFormat.value,
       firstServer: firstServer.value,
       firstServerPlayer: [firstServerPlayer.value[0], firstServerPlayer.value[1]],
@@ -132,6 +134,11 @@ function start() {
           <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">{{ t('format.tb7') }}</button>
           <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">{{ t('format.superTb10') }}</button>
           <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">{{ t('format.long2') }}</button>
+        </div>
+        <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
+        <div class="seg">
+          <button :class="{ on: !tbNoAd }" @click="tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
+          <button :class="{ on: tbNoAd }" @click="tbNoAd = true">{{ t('format.tbNoAd') }}</button>
         </div>
       </div>
     </template>

@@ -95,6 +95,10 @@ function validateConfig(c: any): Validated<MatchConfig> {
     finalSetFormat: c.finalSetFormat,
     firstServer: c.firstServer,
   }
+  if (c.tbNoAd !== undefined) {
+    if (typeof c.tbNoAd !== 'boolean') return { ok: false, error: t('err.tbNoAd') }
+    out.tbNoAd = c.tbNoAd
+  }
   if (c.firstServerPlayer !== undefined) {
     const f = c.firstServerPlayer
     if (!Array.isArray(f) || f.length !== 2 || (f[0] !== 0 && f[0] !== 1) || (f[1] !== 0 && f[1] !== 1)) {
@@ -222,6 +226,7 @@ function loosenStored(d: any): MatchData | null {
     finalSetFormat: FINAL_FORMATS.includes(c.finalSetFormat) ? c.finalSetFormat : 'tiebreak',
     firstServer: c.firstServer === 1 ? 1 : 0,
   }
+  if (typeof c.tbNoAd === 'boolean') config.tbNoAd = c.tbNoAd
   const f = c.firstServerPlayer
   if (Array.isArray(f) && f.length === 2 && (f[0] === 0 || f[0] === 1) && (f[1] === 0 || f[1] === 1)) {
     config.firstServerPlayer = [f[0], f[1]]

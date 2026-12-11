@@ -59,6 +59,10 @@ const zh = {
   'format.superTb10': '超级抢十（10 分）',
   'format.long': '长盘',
   'format.long2': '长盘（净胜 2 局）',
+  'format.tbRuleLabel': '抢七（7 分）决胜规则',
+  'format.tbWinBy2': '净胜 2 分',
+  'format.tbNoAd': '1 分决胜（先到 7 分）',
+  'format.tbNoAdShort': '抢七1分决胜',
   'format.firstServer': '先发球方',
   'format.firstServerTeamA': 'A 队先发球员',
   'format.firstServerTeamB': 'B 队先发球员',
@@ -342,6 +346,7 @@ const zh = {
   'err.setsToWin': 'config.setsToWin 必须是 1–5 的整数',
   'err.gamesPerSet': 'config.gamesPerSet 必须是 1–20 的整数',
   'err.noAd': 'config.noAd 必须是布尔值',
+  'err.tbNoAd': 'config.tbNoAd 必须是布尔值',
   'err.finalSetFormat': 'config.finalSetFormat 必须是 tiebreak / super_tb / long',
   'err.firstServer': 'config.firstServer 必须是 0 或 1',
   'err.firstServerPlayer': 'config.firstServerPlayer 必须是 [0|1, 0|1]',
@@ -409,6 +414,10 @@ const en: Record<MessageKey, string> = {
   'format.superTb10': 'Super tiebreak (to 10)',
   'format.long': 'Long set',
   'format.long2': 'Long set (win by 2 games)',
+  'format.tbRuleLabel': '7-pt tiebreak rule',
+  'format.tbWinBy2': 'Win by 2',
+  'format.tbNoAd': '1-pt decider (first to 7)',
+  'format.tbNoAdShort': 'TB 1-pt decider',
   'format.firstServer': 'First server',
   'format.firstServerTeamA': 'Team A first server',
   'format.firstServerTeamB': 'Team B first server',
@@ -677,6 +686,7 @@ const en: Record<MessageKey, string> = {
   'err.setsToWin': 'config.setsToWin must be an integer from 1 to 5',
   'err.gamesPerSet': 'config.gamesPerSet must be an integer from 1 to 20',
   'err.noAd': 'config.noAd must be a boolean',
+  'err.tbNoAd': 'config.tbNoAd must be a boolean',
   'err.finalSetFormat': 'config.finalSetFormat must be "tiebreak", "super_tb" or "long"',
   'err.firstServer': 'config.firstServer must be 0 or 1',
   'err.firstServerPlayer': 'config.firstServerPlayer must be [0|1, 0|1]',
@@ -740,11 +750,14 @@ export function modeLabel(mode: Mode): string {
 }
 
 /** 「3 盘 2 胜 · 占先制」 / "Best of 3 · Advantage" */
-export function formatLabel(config: Pick<MatchConfig, 'setsToWin' | 'noAd'>): string {
+export function formatLabel(config: Pick<MatchConfig, 'setsToWin' | 'noAd' | 'tbNoAd'>): string {
   const bestOf = config.setsToWin * 2 - 1
-  return `${t('format.sets', { bestOf, setsToWin: config.setsToWin })} · ${
-    config.noAd ? t('format.noAd') : t('format.ad')
-  }`
+  const parts = [
+    t('format.sets', { bestOf, setsToWin: config.setsToWin }),
+    config.noAd ? t('format.noAd') : t('format.ad'),
+  ]
+  if (config.tbNoAd) parts.push(t('format.tbNoAdShort'))
+  return parts.join(' · ')
 }
 
 const TEAM_LETTERS = ['A', 'B'] as const

@@ -39,6 +39,8 @@ export interface MatchConfig {
   setsToWin: number
   gamesPerSet: number
   noAd: boolean
+  /** 抢七（7 分）时是否采用 1 分决胜制（6-6 后一分定胜负，先到 7 分即胜），默认 false */
+  tbNoAd?: boolean
   finalSetFormat: FinalSetFormat
   firstServer: 0 | 1
   /** 双打时每队先发球的选手在队内的序号（0 或 1），默认 [0, 0] */

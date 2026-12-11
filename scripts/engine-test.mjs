@@ -108,6 +108,63 @@ console.log('▶ 6-6 抢七')
   check('抢七发球方按 1-2-2 轮转规则', d.serverTeam === 0 || d.serverTeam === 1)
 }
 
+console.log('▶ 抢七 1 分决胜制（tbNoAd）')
+{
+  const base = { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const log = []
+  let seq = 0
+  // 先打到 6-6 进入抢七
+  const winners = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1]
+  for (let g = 0; g < 12; g++) {
+    const server = g % 2
+    for (let p = 0; p < 4; p++) log.push(mkPoint(++seq, winners[g], server))
+  }
+  // 抢七打到 6-6（各赢 6 分）
+  for (let i = 0; i < 6; i++) {
+    const d0 = derive({ ...base, tbNoAd: true }, log)
+    log.push(mkPoint(++seq, 0, d0.serverTeam))
+    const d1 = derive({ ...base, tbNoAd: true }, log)
+    log.push(mkPoint(++seq, 1, d1.serverTeam))
+  }
+  const d66NoAd = derive({ ...base, tbNoAd: true }, log)
+  check('tbNoAd=true 时 6-6 仍在抢七', d66NoAd.inTiebreak === true)
+  check('tbNoAd=true 时 6-6 触发决胜分', d66NoAd.decidingPoint === true)
+  check('tbNoAd=true 时 6-6 盘点为空', d66NoAd.setPointFor === null)
+
+  // 再赢 1 分 -> 7-6 结束本盘
+  const logEnd = [...log, mkPoint(++seq, 0, d66NoAd.serverTeam)]
+  const dEndNoAd = derive({ ...base, tbNoAd: true }, logEnd)
+  check('tbNoAd=true 时 7-6 结束本盘', dEndNoAd.setJustEnded === true && dEndNoAd.setResults[0].winner === 0)
+  check('tbNoAd=true 时抢七比分为 7-6', JSON.stringify(dEndNoAd.setResults[0].tbPoints) === '[7,6]')
+
+  // tbNoAd=false 时 7-6 不结束，A 成为盘点
+  const dEndStd = derive({ ...base, tbNoAd: false }, logEnd)
+  check('tbNoAd=false 时 7-6 仍在抢七', dEndStd.inTiebreak === true && dEndStd.setPointFor === 0)
+}
+
+console.log('▶ 超级抢十不受 tbNoAd 影响')
+{
+  const cfg = { mode: 'singles', setsToWin: 1, gamesPerSet: 6, noAd: false, tbNoAd: true, finalSetFormat: 'super_tb', firstServer: 0 }
+  const log = []
+  let seq = 0
+  const winners = [0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 1]
+  for (let g = 0; g < 12; g++) {
+    const server = g % 2
+    for (let p = 0; p < 4; p++) log.push(mkPoint(++seq, winners[g], server))
+  }
+  for (let i = 0; i < 9; i++) {
+    const d0 = derive(cfg, log)
+    log.push(mkPoint(++seq, 0, d0.serverTeam))
+    const d1 = derive(cfg, log)
+    log.push(mkPoint(++seq, 1, d1.serverTeam))
+  }
+  const d99 = derive(cfg, log)
+  check('超级抢十 9-9 不触发 1 分决胜', d99.decidingPoint === false)
+  const log109 = [...log, mkPoint(++seq, 0, d99.serverTeam)]
+  const d109 = derive(cfg, log109)
+  check('超级抢十 10-9 仍需净胜 2 分', d109.inTiebreak === true && d109.matchOver === false)
+}
+
 console.log('▶ 双打先发球员轮转')
 {
   const cfg = { mode: 'doubles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, firstServerPlayer: [1, 0] }

@@ -52,6 +52,12 @@ export function winsSet(g: number, o: number, gamesPerSet: number): boolean {
   return g >= gamesPerSet && g - o >= 2
 }
 
+export function winsTiebreak(p: number, o: number, isSuper: boolean, tbNoAd: boolean): boolean {
+  const target = isSuper ? 10 : 7
+  const margin = !isSuper && tbNoAd ? 1 : 2
+  return p >= target && p - o >= margin
+}
+
 export function gameLabel(points: [number, number], w: 0 | 1, noAd: boolean): string {
   const p = points[w]
   const o = points[1 - w]
@@ -146,8 +152,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
     points[w]++
 
     if (inTiebreak) {
-      const target = inSuperTB ? 10 : 7
-      if (points[w] >= target && points[w] - points[1 - w] >= 2) {
+      if (winsTiebreak(points[w], points[1 - w], inSuperTB, !!config.tbNoAd)) {
         games[w]++
         globalGames++
         serveCount[server]++
@@ -241,7 +246,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   function nextWinsGame(w: 0 | 1): boolean {
     const p = points[w] + 1
     const o = points[1 - w]
-    if (inTiebreak) return p >= (inSuperTB ? 10 : 7) && p - o >= 2
+    if (inTiebreak) return winsTiebreak(p, o, inSuperTB, !!config.tbNoAd)
     return winsGame(p, o, config.noAd)
   }
 
