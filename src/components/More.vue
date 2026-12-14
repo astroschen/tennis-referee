@@ -267,6 +267,14 @@ function fmtTime(ts: number): string {
     </div>
 
     <div class="card">
+      <div class="card-title">{{ t('support.title') }}</div>
+      <p class="hint">{{ t('support.sub') }}</p>
+      <button class="btn primary support-entry" type="button" @click="store.openSupport()">
+        ❤️ {{ t('fab.charge') }}
+      </button>
+    </div>
+
+    <div class="card">
       <div class="card-title">{{ t('more.avatarTitle') }}</div>
       <div v-for="(p, i) in data.players" :key="i" class="avatar-row">
         <span class="avatar-row-name">{{ p.name }}</span>

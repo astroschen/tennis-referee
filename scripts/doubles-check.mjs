@@ -45,6 +45,10 @@ await page.goto('http://localhost:5173/', { waitUntil: 'networkidle0' })
 await page.evaluate(() => localStorage.clear())
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(400)
+// 关闭首访「作者信」弹窗（新存储必然触发）
+const letterBtn = await page.$('.letter-actions .btn')
+if (letterBtn) await letterBtn.click()
+await sleep(200)
 
 console.log('▶ 双打 Setup')
 await clickText('双打', '.seg button') // 第 1 步是赛制：模式切换在赛制卡里

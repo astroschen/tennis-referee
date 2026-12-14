@@ -8,6 +8,9 @@ import Stats from './components/Stats.vue'
 import History from './components/History.vue'
 import More from './components/More.vue'
 import NavBar from './components/NavBar.vue'
+import LetterModal from './components/LetterModal.vue'
+import SupportSheet from './components/SupportSheet.vue'
+import FabMenu from './components/FabMenu.vue'
 
 const store = useStore()
 
@@ -30,5 +33,8 @@ watchEffect(() => {
       <More v-else-if="store.page === 'more'" />
     </div>
     <NavBar />
+    <FabMenu />
   </div>
+  <LetterModal />
+  <SupportSheet />
 </template>

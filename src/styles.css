@@ -1596,3 +1596,257 @@ button.ap-preview {
 }
 
 /* AvatarPicker 弹出的颜色面板：复用 .swatches / .swatch(.on) */
+
+/* ============ 支持作者：首访信件 / 充电抽屉 / 悬浮球 ============ */
+/* 首访信件：盖过普通 sheet（z-index 70） */
+.letter-wrap {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 80;
+}
+
+.letter-modal {
+  width: 100%;
+  max-width: 400px;
+  max-height: min(86vh, 640px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  padding: 24px 22px 18px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.45);
+  position: relative;
+  text-align: left;
+}
+
+.letter-stamp {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  font-size: 26px;
+  transform: rotate(12deg);
+}
+
+.letter-title {
+  font-size: 17px;
+  font-weight: 800;
+  margin-bottom: 12px;
+  padding-right: 40px;
+}
+
+.letter-body p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--text);
+}
+
+.letter-signature {
+  color: var(--muted);
+  text-align: right;
+}
+
+.letter-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.letter-actions .btn {
+  flex: 1;
+}
+
+/* 充电抽屉内的二维码卡片 */
+.support-sheet {
+  text-align: center;
+}
+
+.support-sub {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0 0 14px;
+}
+
+.pay-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pay-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 10px;
+}
+
+.pay-label {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 12px;
+  margin-bottom: 10px;
+}
+
+.pay-label-wechat {
+  background: #07c160;
+}
+
+.pay-label-alipay {
+  background: #1677ff;
+}
+
+.pay-qr {
+  display: block;
+  width: 100%;
+  max-width: 170px;
+  margin: 0 auto;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.pay-hint {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.support-hint {
+  font-size: 11px;
+  color: var(--hint);
+  margin: 12px 0 0;
+}
+
+.support-entry {
+  width: 100%;
+  margin-top: 10px;
+}
+
+/* 悬浮球：z-index 55，低于 sheet(70)/letter(80)，高于 navbar(50) */
+.fab-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 55;
+}
+
+.fab-btn {
+  position: fixed;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(145deg, #f97087, #e8455f);
+  color: #fff;
+  font-size: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  box-shadow: 0 4px 14px rgba(232, 69, 95, 0.4);
+  transition: transform 0.15s ease, opacity 0.2s ease, box-shadow 0.2s ease;
+}
+
+.fab-btn:active {
+  transform: scale(0.94);
+}
+
+.fab-dragging {
+  transition: none;
+  transform: scale(1.08);
+  box-shadow: 0 8px 22px rgba(232, 69, 95, 0.55);
+}
+
+/* 收起：滑到屏幕边缘只露一条，点击 / 拖出恢复 */
+.fab-docked .fab-btn {
+  opacity: 0.55;
+}
+
+.fab-heart {
+  line-height: 1;
+}
+
+.fab-menu {
+  position: fixed;
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+  z-index: 56;
+}
+
+.fab-menu-right {
+  right: 12px;
+}
+
+.fab-menu-left {
+  left: 12px;
+}
+
+.fab-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fab-item:active {
+  background: var(--surface2);
+}
+
+.fab-item-icon {
+  font-size: 15px;
+  width: 20px;
+  text-align: center;
+}
+
+.fab-item-text {
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.fab-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  background: rgba(20, 20, 24, 0.92);
+  color: #fff;
+  font-size: 12px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.fab-fade-enter-active,
+.fab-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.fab-fade-enter-from,
+.fab-fade-leave-to {
+  opacity: 0;
+}

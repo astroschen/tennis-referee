@@ -61,6 +61,10 @@ await page.evaluate(() => {
 })
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(700)
+// 旧数据没有 letterSeen，会弹首访「作者信」；关闭后继续兼容性断言
+const compatLetter = await page.$('.letter-actions .btn')
+if (compatLetter) await compatLetter.click()
+await sleep(200)
 
 console.log('▶ 读取 React 版存量数据')
 const state = await page.evaluate(() => {

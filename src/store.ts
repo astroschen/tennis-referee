@@ -286,6 +286,7 @@ interface Persisted {
   archive: ArchiveEntry[]
   pureMode: boolean
   presets: FormatPreset[]
+  letterSeen: boolean
 }
 
 /** 校验单个预设赛制；损坏则丢弃（预设是软数据，不值得为此报错） */
@@ -324,6 +325,7 @@ function loadPersisted(): Persisted {
     archive: [],
     pureMode: false,
     presets: [],
+    letterSeen: false,
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -370,6 +372,7 @@ function loadPersisted(): Persisted {
       archive: archive.slice(0, ARCHIVE_LIMIT),
       pureMode: !!state.pureMode,
       presets: presets.slice(0, 20),
+      letterSeen: !!state.letterSeen,
     }
   } catch {
     return fallback
@@ -391,6 +394,28 @@ export const useStore = defineStore('tennis-referee', () => {
   const pureMode = ref<boolean>(initial.pureMode)
   const presets = ref<FormatPreset[]>(initial.presets)
   const page = ref<Page>('scoring')
+
+  // ---- 支持作者：首访信件 + 充电抽屉（信件已读状态持久化） ----
+  const letterSeen = ref<boolean>(initial.letterSeen)
+  const letterOpen = ref<boolean>(!initial.letterSeen)
+  const supportOpen = ref<boolean>(false)
+  function dismissLetter() {
+    letterOpen.value = false
+    if (!letterSeen.value) {
+      letterSeen.value = true
+    }
+  }
+  function openLetter() {
+    letterOpen.value = true
+  }
+  function openSupport() {
+    supportOpen.value = true
+    // 从充电页回来后不再重复弹首访信
+    dismissLetter()
+  }
+  function closeSupport() {
+    supportOpen.value = false
+  }
 
   // ---- 新开比赛的预填（保留选手 / 保留赛制），不持久化，Setup 挂载时消费一次 ----
   const setupPrefill = ref<SetupPrefill | null>(null)
@@ -753,6 +778,7 @@ export const useStore = defineStore('tennis-referee', () => {
           archive: list,
           pureMode: pureMode.value,
           presets: presets.value,
+          letterSeen: letterSeen.value,
         },
         version: 1,
       })
@@ -760,7 +786,7 @@ export const useStore = defineStore('tennis-referee', () => {
   }
 
   watch(
-    [data, uiMode, speechOn, theme, autoSheet, archive, lang, pureMode, presets],
+    [data, uiMode, speechOn, theme, autoSheet, archive, lang, pureMode, presets, letterSeen],
     () => {
       try {
         writePersisted(archive.value)
@@ -799,6 +825,12 @@ export const useStore = defineStore('tennis-referee', () => {
     presets,
     page,
     storageWarning,
+    letterOpen,
+    supportOpen,
+    dismissLetter,
+    openLetter,
+    openSupport,
+    closeSupport,
     derived,
     stats,
     startMatch,

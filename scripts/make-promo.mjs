@@ -253,11 +253,15 @@ async function captureShots(browser) {
     await page.evaluate(
       (key, s) => localStorage.setItem(key, JSON.stringify({ state: s, version: 1 })),
       KEY,
-      state
+      { ...state, letterSeen: true } // 宣传图不弹首访信
     )
     await page.reload({ waitUntil: 'networkidle0' })
-    // 浏览器会在刷新后恢复滚动位置，截图前回到顶部
-    await page.evaluate(() => window.scrollTo(0, 0))
+    // 浏览器会在刷新后恢复滚动位置，截图前回到顶部；悬浮球不进宣传图
+    await page.evaluate(() => {
+      window.scrollTo(0, 0)
+      const fab = document.querySelector('.fab-root')
+      if (fab) fab.style.display = 'none'
+    })
     await sleep(350)
   }
   const baseState = (data, theme = 'dark') => ({
@@ -316,8 +320,13 @@ async function captureShots(browser) {
   console.log('  🧾 双打记分牌：', JSON.stringify(await board()))
   await shot('doubles-dark')
 
-  // 赛前设置（带头像）
+  // 赛前设置（带头像）：向导第一步是赛制，先进入第二步选手
   await seed(baseState(null))
+  await page.evaluate(() => {
+    const el = [...document.querySelectorAll('button')].find((e) => e.textContent.includes('下一步'))
+    el?.click()
+  })
+  await sleep(300)
   const nameInputs = await page.$$('.player-editor .name-input')
   for (const [i, name] of ['林夏', '周屿'].entries()) {
     await nameInputs[i].click({ clickCount: 3 })

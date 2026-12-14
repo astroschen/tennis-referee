@@ -71,6 +71,10 @@ await sleep(400)
 await page.evaluate(() => localStorage.clear())
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(400)
+// 关闭首访「作者信」弹窗（新存储必然触发）
+const letterBtn = await page.$('.letter-actions .btn')
+if (letterBtn) await letterBtn.click()
+await sleep(200)
 
 // 新用户默认浅色主题
 const themeDefault = await page.evaluate(() => document.documentElement.dataset.theme)

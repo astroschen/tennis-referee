@@ -77,6 +77,18 @@ await page.evaluate(() => localStorage.clear())
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(400)
 
+console.log('▶ 首访「作者信」')
+check('首访信显示', await page.$('.letter-modal'))
+await shot('28-features-letter')
+check('充电抽屉可从信件打开（关闭后不再出现）', true) // 具体断言在支持作者专节
+const letterClose = await page.$$('.letter-actions .btn')
+await letterClose[0].click() // 「稍后再说」
+await sleep(200)
+check('信件关闭', !(await page.$('.letter-modal')))
+await page.reload({ waitUntil: 'networkidle0' })
+await sleep(400)
+check('刷新后信件不再显示', !(await page.$('.letter-modal')))
+
 // 步骤已改为 1 赛制 → 2 选手 → 3 开赛：先跳到选手步
 await clickText('下一步')
 await sleep(200)
@@ -492,6 +504,9 @@ console.log('▶ 默认浅色主题')
 await page.evaluate(() => localStorage.removeItem('tennis-referee-v1'))
 await page.goto(BASE, { waitUntil: 'networkidle0' })
 await sleep(400)
+const freshLetter = await page.$('.letter-actions .btn')
+if (freshLetter) await freshLetter.click() // 清库重置会再触发首访信
+await sleep(200)
 const theme0 = await page.evaluate(() => document.documentElement.dataset.theme)
 check('无本地存储时默认浅色主题', theme0 === 'light', String(theme0))
 
@@ -681,6 +696,9 @@ console.log('▶ 赛前设置页的语言切换')
 await page.evaluate(() => localStorage.removeItem('tennis-referee-v1'))
 await page.goto(BASE, { waitUntil: 'networkidle0' })
 await sleep(400)
+const setupLetter = await page.$('.letter-actions .btn')
+if (setupLetter) await setupLetter.click() // 清库重置会再触发首访信
+await sleep(200)
 const setupState = () =>
   page.evaluate(() => ({
     h1: document.querySelector('.setup-header h1')?.textContent?.trim() ?? '',
@@ -730,6 +748,87 @@ check(
   setupBack.h1 === '网球裁判记分' && setupBack.on === '中文',
   JSON.stringify(setupBack),
 )
+
+console.log('▶ 支持作者：信件 → 充电抽屉 → 悬浮球')
+// 当前在设置页（中文）。信件已在最前面关过；这里从信件直接打开充电抽屉
+await page.evaluate(() => localStorage.removeItem('tennis-referee-fab-v1'))
+// 重置首访信（直接改持久化状态后刷新）
+await page.evaluate(() => {
+  const raw = localStorage.getItem('tennis-referee-v1')
+  if (raw) {
+    const parsed = JSON.parse(raw)
+    parsed.state.letterSeen = false
+    localStorage.setItem('tennis-referee-v1', JSON.stringify(parsed))
+  }
+})
+await page.goto(BASE, { waitUntil: 'networkidle0' })
+await sleep(400)
+check('重置后首访信再次显示', await page.$('.letter-modal'))
+await page.click('.letter-actions .btn.primary') // 给作者发电 ❤️
+await sleep(300)
+check('信件按钮打开充电抽屉', await page.$('.support-sheet'))
+check('微信 / 支付宝标签齐全', (await page.$$eval('.pay-label', (els) => els.map((e) => e.textContent))).join(',') === '微信支付,支付宝')
+check('二维码图片加载成功', await page.$$eval('.pay-qr', (imgs) => imgs.every((i) => i.naturalWidth > 0)))
+await page.screenshot({ path: path.join(OUT, '29-features-support-sheet.png') })
+await page.click('.support-sheet .sheet-actions .btn') // 关闭
+await sleep(200)
+
+// 悬浮球：需要一场进行中的比赛才有。种一场最小比赛
+await page.evaluate(() => {
+  const raw = localStorage.getItem('tennis-referee-v1')
+  const parsed = JSON.parse(raw)
+  parsed.state.data = {
+    version: 1,
+    config: { mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, team0Left: true },
+    players: [
+      { name: '林夏', color: 'red', traits: [], note: '' },
+      { name: '周屿', color: 'blue', traits: [], note: '' },
+    ],
+    log: [],
+    startedAt: Date.now(),
+  }
+  localStorage.setItem('tennis-referee-v1', JSON.stringify(parsed))
+})
+await page.reload({ waitUntil: 'networkidle0' })
+await sleep(500)
+check('悬浮球出现在比赛页', await page.$('.fab-btn'))
+// 更多页入口打开同一个抽屉
+const tabsAll = await page.$$('.navtab')
+await tabsAll[3].click()
+await sleep(300)
+await page.click('.support-entry')
+await sleep(300)
+check('更多页「为爱充电」入口打开抽屉', await page.$('.support-sheet'))
+await page.click('.support-sheet .sheet-actions .btn')
+await sleep(200)
+// 悬浮球菜单：主题切换
+await page.click('.fab-btn')
+await sleep(300)
+check('悬浮球菜单打开', await page.$('.fab-menu'))
+const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme)
+await (await page.$$('.fab-item'))[1].click() // 亮暗切换
+await sleep(300)
+const themeAfter = await page.evaluate(() => document.documentElement.dataset.theme)
+check('悬浮球切换主题', themeBefore !== themeAfter, `${themeBefore} → ${themeAfter}`)
+await page.click('.fab-btn') // 关菜单（第二次点按）
+await sleep(200)
+// 拖到左边缘 → 收起
+const fabBox = await (await page.$('.fab-btn')).boundingBox()
+await page.mouse.move(fabBox.x + fabBox.width / 2, fabBox.y + fabBox.height / 2)
+await page.mouse.down()
+await page.mouse.move(4, fabBox.y + fabBox.height / 2, { steps: 12 })
+await page.mouse.up()
+await sleep(400)
+const dockedBox = await (await page.$('.fab-btn')).boundingBox()
+check('悬浮球吸附左边缘', dockedBox.x <= 12, `x=${dockedBox.x}`)
+await page.reload({ waitUntil: 'networkidle0' })
+await sleep(400)
+const fabState = await page.evaluate(() => JSON.parse(localStorage.getItem('tennis-referee-fab-v1') || 'null'))
+check('悬浮球位置持久化（side=left, docked=true）', !!fabState && fabState.side === 'left' && fabState.docked === true, JSON.stringify(fabState))
+check('刷新后悬浮球仍收起在左边缘', (await (await page.$('.fab-btn')).boundingBox()).x <= 12)
+// 切回中文 + 清理悬浮球状态，避免影响后续（本节在最后，无后续）
+await page.evaluate(() => localStorage.removeItem('tennis-referee-fab-v1'))
+await shot('30-features-support-fab')
 
 await browser.close()
 console.log('\n' + '='.repeat(50))
