@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useStore, teamName } from '../store'
 import { gameLabel, scoreCallText } from '../engine'
 import { pct } from '../stats'
-import { paletteOf } from '../palette'
+import { paletteOf, PALETTE } from '../palette'
 import {
   endTypeAllowed,
   sanitizeEndType,
@@ -12,6 +12,7 @@ import {
 } from '../types'
 import {
   callLabels,
+  colorName,
   endChipLabel,
   endReasonLabel,
   endTypeLabel,
@@ -22,6 +23,7 @@ import {
   traitLabel,
 } from '../i18n'
 import Court from './Court.vue'
+import { fileToAvatar } from '../avatar'
 
 function fmtDur(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -78,6 +80,11 @@ const paused = computed(() => data.value.pausedAt !== undefined)
 
 function onBigButton(w: 0 | 1) {
   if (d.value.matchOver) return
+  // 纯净模式：只记比分，不采集结束方式 / 一发 / 擦网
+  if (store.pureMode) {
+    store.recordPoint(w)
+    return
+  }
   if (store.uiMode === 'quick') {
     store.recordPoint(w)
     if (store.autoSheet) sheet.value = 'supplement'
@@ -208,6 +215,8 @@ interface RowInfo {
   photo?: string
   name: string
   traits: string
+  /** 队内每位成员的真实 players 下标（单打 1 人，双打 2 人），供比赛中逐人改名 / 改头像 */
+  members: { idx: number; name: string; photo?: string; letter: string }[]
 }
 const rows = computed<RowInfo[]>(() => {
   const dbl = doubles.value
@@ -225,16 +234,65 @@ const rows = computed<RowInfo[]>(() => {
       .slice(0, 3)
       .map(traitLabel)
     const note = t === 0 ? data.value.players[0].note : dbl ? data.value.players[2].note : data.value.players[1].note
+    const idxs = t === 0 ? [0, ...(dbl ? [1] : [])] : dbl ? [2, 3] : [1]
     return {
       color: t === 0 ? c1.value : c2.value,
       avatar: p.name.slice(0, 1),
       photo: p.avatar,
       name: teamName(data.value.players, t, dbl),
       traits: [...traits, ...(note ? [note] : [])].join(' · '),
+      members: idxs.map((idx) => ({
+        idx,
+        name: data.value.players[idx].name,
+        photo: data.value.players[idx].avatar,
+        letter: data.value.players[idx].name.slice(0, 1),
+      })),
     }
   }
   return [rowInfo(0), rowInfo(1)]
 })
+
+// ---- 比赛中编辑选手（点名字改名字，点头像拍照 / 换色）----
+const editPlayerIdx = ref<number | null>(null)
+const editName = ref('')
+const nameEditingIdx = ref<number | null>(null)
+
+function startNameEdit(idx: number) {
+  nameEditingIdx.value = idx
+  editName.value = data.value.players[idx].name
+}
+
+function commitNameEdit() {
+  const idx = nameEditingIdx.value
+  if (idx !== null) {
+    store.updatePlayer(idx, { name: editName.value })
+  }
+  nameEditingIdx.value = null
+  editName.value = ''
+}
+
+function openPlayerSheet(idx: number) {
+  editPlayerIdx.value = idx
+}
+
+function closePlayerSheet() {
+  editPlayerIdx.value = null
+}
+
+// 编辑面板里的拍照 / 相册（头像文件框放在面板内，避免 Teleport 层级问题）
+const cameraInputFor = ref<HTMLInputElement | null>(null)
+const galleryInputFor = ref<HTMLInputElement | null>(null)
+async function onSheetFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file || editPlayerIdx.value === null) return
+  try {
+    store.setPlayerAvatar(editPlayerIdx.value, await fileToAvatar(file))
+  } catch {
+    /* 读取失败静默忽略 */
+  }
+}
 
 // 某一分得分方在 players 数组中的下标
 function winnerIndex(w: 0 | 1): number {
@@ -286,13 +344,72 @@ function winnerName(w: 0 | 1): string {
         }"
         :style="{ '--tc': row.color.main }"
       >
-        <span class="sb-avatar" :style="{ background: row.color.main, color: row.color.deep }">
+        <button
+          v-if="row.members.length === 1"
+          type="button"
+          class="sb-avatar sb-avatar-btn"
+          :style="{ background: row.color.main, color: row.color.deep }"
+          :disabled="d.matchOver"
+          :title="d.matchOver ? '' : t('scoring.editPlayer')"
+          @click="openPlayerSheet(row.members[0].idx)"
+        >
           <img v-if="row.photo" class="sb-avatar-img" :src="row.photo" alt="" />
           <template v-else>{{ row.avatar }}</template>
+        </button>
+        <span v-else class="sb-avatar-group">
+          <button
+            v-for="m in row.members"
+            :key="m.idx"
+            type="button"
+            class="sb-avatar sb-avatar-btn"
+            :style="{ background: row.color.main, color: row.color.deep }"
+            :disabled="d.matchOver"
+            :title="d.matchOver ? '' : t('scoring.editPlayer')"
+            @click="openPlayerSheet(m.idx)"
+          >
+            <img v-if="m.photo" class="sb-avatar-img" :src="m.photo" alt="" />
+            <template v-else>{{ m.letter }}</template>
+          </button>
         </span>
         <div class="sb-player">
           <div class="sb-name">
-            {{ row.name }}
+            <template v-if="row.members.length === 1">
+              <input
+                v-if="nameEditingIdx === row.members[0].idx"
+                v-model="editName"
+                class="sb-name-input"
+                type="text"
+                maxlength="12"
+                @blur="commitNameEdit"
+                @keyup.enter="($event.target as HTMLInputElement).blur()"
+              />
+              <span
+                v-else
+                class="sb-name-text"
+                :title="d.matchOver ? '' : t('scoring.tapName')"
+                @click="!d.matchOver && startNameEdit(row.members[0].idx)"
+              >{{ row.name }}</span>
+            </template>
+            <template v-else>
+              <template v-for="(m, mi) in row.members" :key="m.idx">
+                <input
+                  v-if="nameEditingIdx === m.idx"
+                  v-model="editName"
+                  class="sb-name-input"
+                  type="text"
+                  maxlength="12"
+                  @blur="commitNameEdit"
+                  @keyup.enter="($event.target as HTMLInputElement).blur()"
+                />
+                <span
+                  v-else
+                  class="sb-name-text"
+                  :title="d.matchOver ? '' : t('scoring.tapName')"
+                  @click="!d.matchOver && startNameEdit(m.idx)"
+                >{{ m.name }}</span>
+                <span v-if="mi === 0" class="sb-name-sep"> / </span>
+              </template>
+            </template>
             <span v-if="d.serverTeam === team && !d.matchOver" class="sb-serve-tag">{{ t('scoring.serving') }}</span>
           </div>
           <div class="sb-traits">{{ row.traits }}</div>
@@ -343,7 +460,7 @@ function winnerName(w: 0 | 1): string {
           </button>
         </div>
 
-        <div class="chips-rows">
+        <div v-if="!store.pureMode" class="chips-rows">
           <div class="chips-title">
             <span class="chips-title-label">{{ t('scoring.tagLast') }}</span>
             <span v-if="lastPoint" class="chips-target">
@@ -401,7 +518,7 @@ function winnerName(w: 0 | 1): string {
           <div class="chips-hint">{{ t('scoring.chipsHint2') }}</div>
         </div>
 
-        <div class="recent-strip">
+        <div v-if="!store.pureMode" class="recent-strip">
           <span class="recent-label">{{ t('scoring.thisGame') }}</span>
           <span v-if="recent.length === 0" class="recent-empty">{{ t('scoring.noRecord') }}</span>
           <span v-else class="recent-text">
@@ -415,7 +532,7 @@ function winnerName(w: 0 | 1): string {
           </span>
         </div>
 
-        <div class="mini-stats">
+        <div v-if="!store.pureMode" class="mini-stats">
           <div class="mini-card">
             <span class="mini-label">{{ t('scoring.miniFirstServe') }}</span>
             <span class="mini-val">{{ pct(stats[0].firstServeIn, stats[0].servePoints) }} / {{ pct(stats[1].firstServeIn, stats[1].servePoints) }}</span>
@@ -544,6 +661,53 @@ function winnerName(w: 0 | 1): string {
             <button class="btn ghost" @click="closeSheet()">{{ t('common.cancel') }}</button>
           </div>
           <div v-if="store.speechOn" class="sheet-note">{{ t('draft.speechNote') }}</div>
+        </div>
+      </div>
+
+      <div v-if="editPlayerIdx !== null" class="sheet-wrap" @click="closePlayerSheet()">
+        <div class="sheet" @click.stop>
+          <div class="sheet-title">{{ data.players[editPlayerIdx].name }} · {{ t('scoring.editPlayer') }}</div>
+
+          <div class="sheet-label">{{ t('color.title') }}</div>
+          <div class="swatches">
+            <button
+              v-for="c in PALETTE"
+              :key="c.key"
+              type="button"
+              class="swatch"
+              :class="{ on: c.key === data.players[editPlayerIdx].color }"
+              :style="{ background: c.main }"
+              :title="colorName(c.key)"
+              @click="store.updatePlayer(editPlayerIdx!, { color: c.key })"
+            ></button>
+          </div>
+
+          <div class="sheet-label">{{ t('more.avatarTitle') }}</div>
+          <div class="sheet-row">
+            <button class="chip action" @click="cameraInputFor?.click()">{{ t('avatar.take') }}</button>
+            <button class="chip action" @click="galleryInputFor?.click()">{{ t('avatar.gallery') }}</button>
+            <button
+              v-if="data.players[editPlayerIdx].avatar"
+              class="chip action"
+              @click="store.setPlayerAvatar(editPlayerIdx!, undefined)"
+            >
+              {{ t('avatar.remove') }}
+            </button>
+          </div>
+
+          <input
+            ref="cameraInputFor"
+            class="ap-file ap-file-camera"
+            type="file"
+            accept="image/*"
+            capture="user"
+            @change="onSheetFile"
+          />
+          <input ref="galleryInputFor" class="ap-file ap-file-gallery" type="file" accept="image/*" @change="onSheetFile" />
+
+          <div class="sheet-actions">
+            <button class="btn primary" @click="closePlayerSheet()">{{ t('common.done') }}</button>
+          </div>
         </div>
       </div>
     </Teleport>

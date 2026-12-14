@@ -89,8 +89,26 @@ function onFilePicked(e: Event) {
   input.value = ''
 }
 
+// ---- 新开比赛面板：决定当前比赛去留 + 新比赛沿用哪些数据 ----
+const newMatchOpen = ref(false)
+const nmKeepMatch = ref(true)
+const nmKeepPlayers = ref(true)
+const nmKeepFormat = ref(true)
+
+function openNewMatch() {
+  nmKeepMatch.value = true
+  nmKeepPlayers.value = true
+  nmKeepFormat.value = true
+  newMatchOpen.value = true
+}
+
 function confirmNewMatch() {
-  if (window.confirm(t('more.newMatchConfirm'))) store.newMatch()
+  store.newMatch({
+    keepMatch: nmKeepMatch.value,
+    keepPlayers: nmKeepPlayers.value,
+    keepFormat: nmKeepFormat.value,
+  })
+  newMatchOpen.value = false
 }
 
 // ---- 赛制调整 ----
@@ -236,6 +254,15 @@ function fmtTime(ts: number): string {
           @change="store.setAutoSheet(($event.target as HTMLInputElement).checked)"
         />
       </label>
+      <label class="switch-row">
+        <span>{{ t('more.pure') }}</span>
+        <input
+          type="checkbox"
+          :checked="store.pureMode"
+          @change="store.setPureMode(($event.target as HTMLInputElement).checked)"
+        />
+      </label>
+      <p v-if="store.pureMode" class="hint">{{ t('more.pureHint') }}</p>
       <p class="hint">{{ t('more.autoHint') }}</p>
     </div>
 
@@ -248,9 +275,9 @@ function fmtTime(ts: number): string {
           :name="p.name"
           :color="p.color"
           @change="(v) => store.setPlayerAvatar(i, v)"
+          @color-change="(c) => store.updatePlayer(i, { color: c })"
         />
       </div>
-      <p class="hint">{{ t('more.avatarHint') }}</p>
     </div>
 
     <div class="card">
@@ -454,13 +481,43 @@ function fmtTime(ts: number): string {
         </button>
         <button
           class="btn danger small"
-          @click="confirmNewMatch"
+          @click="openNewMatch"
         >
           {{ t('more.newMatch') }}
         </button>
       </div>
       <p class="hint">{{ t('more.newMatchHint') }}</p>
     </div>
+
+    <Teleport to="body">
+      <div v-if="newMatchOpen" class="sheet-wrap" @click.self="newMatchOpen = false">
+        <div class="sheet">
+          <div class="sheet-title">{{ t('newMatch.title') }}</div>
+
+          <div class="sheet-label">{{ t('newMatch.curTitle') }}</div>
+          <div class="seg">
+            <button :class="{ on: nmKeepMatch }" @click="nmKeepMatch = true">{{ t('newMatch.keepMatch') }}</button>
+            <button :class="{ on: !nmKeepMatch }" @click="nmKeepMatch = false">{{ t('newMatch.dropMatch') }}</button>
+          </div>
+          <p v-if="!nmKeepMatch" class="hint warn">{{ t('newMatch.dropWarn') }}</p>
+
+          <div class="sheet-label">{{ t('newMatch.keepTitle') }}</div>
+          <label class="switch-row">
+            <span>{{ t('newMatch.keepPlayers') }}</span>
+            <input type="checkbox" :checked="nmKeepPlayers" @change="nmKeepPlayers = ($event.target as HTMLInputElement).checked" />
+          </label>
+          <label class="switch-row">
+            <span>{{ t('newMatch.keepFormat') }}</span>
+            <input type="checkbox" :checked="nmKeepFormat" @change="nmKeepFormat = ($event.target as HTMLInputElement).checked" />
+          </label>
+
+          <div class="sheet-actions">
+            <button class="btn ghost" @click="newMatchOpen = false">{{ t('common.cancel') }}</button>
+            <button class="btn primary" @click="confirmNewMatch">{{ t('newMatch.go') }}</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <div v-if="msg" class="toast" :class="msg.ok ? 'ok' : 'err'">{{ msg.text }}</div>
   </div>

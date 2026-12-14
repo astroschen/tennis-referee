@@ -31,19 +31,28 @@ const items = computed(() =>
 const editingSeq = ref<number | null>(null)
 const editing = computed(() => data.value.log.find((p) => p.seq === editingSeq.value) ?? null)
 
-function scoreText(snap: (typeof items.value)[number]['snap'] | undefined): string {
-  if (!snap) return ''
-  const sets = `${snap.sets[0]}-${snap.sets[1]}`
-  const games = `${snap.games[0]}-${snap.games[1]}`
-  if (!snap.points) return t('history.scoreGameOver', { sets, games })
-  const pts = `${snap.points[0]}-${snap.points[1]}`
-  return snap.inTiebreak
-    ? t('history.scoreTb', { sets, games, pts })
-    : t('history.scorePts', { sets, games, pts })
-}
-
 function winnerName(w: 0 | 1): string {
   return teamName(data.value.players, w, doubles.value)
+}
+
+/** 比分左右两栏固定为 A 方 / B 方，与记分牌、统计页一致 */
+function sideName(team: 0 | 1): string {
+  return teamName(data.value.players, team, doubles.value)
+}
+
+type Snap = NonNullable<(typeof items.value)[number]['snap']>
+
+function pointsLabel(snap: Snap): string {
+  return snap.points ? snap.points[0] : '·'
+}
+
+function pointsLabel2(snap: Snap): string {
+  return snap.points ? snap.points[1] : '·'
+}
+
+/** 局内比分（30:15）是否值得放大展示：局刚结束的“·”不放大 */
+function hasPointScore(snap: Snap | undefined): boolean {
+  return !!snap?.points
 }
 </script>
 
@@ -54,19 +63,55 @@ function winnerName(w: 0 | 1): string {
       <span class="meta">{{ t('history.meta', { n: data.log.length }) }}</span>
     </header>
     <p v-if="items.length === 0" class="hint">{{ t('history.empty') }}</p>
+    <p v-else-if="store.pureMode" class="hint">{{ t('history.pureHint') }}</p>
+    <div v-if="items.length > 0" class="hi-legend">
+      <span class="hi-legend-side" :style="{ color: c1.main }">
+        <span class="hi-dot" :style="{ background: c1.main }"></span>{{ sideName(0) }}
+        <i class="hi-legend-pos">{{ t('history.posLeft') }}</i>
+      </span>
+      <span class="hi-legend-side" :style="{ color: c2.main }">
+        <span class="hi-dot" :style="{ background: c2.main }"></span>{{ sideName(1) }}
+        <i class="hi-legend-pos">{{ t('history.posRight') }}</i>
+      </span>
+    </div>
     <div class="history-list">
-      <button v-for="{ p, snap } in items" :key="p.seq" class="history-item" @click="editingSeq = p.seq">
-        <span class="hi-seq">#{{ p.seq }}</span>
-        <span class="hi-game">{{ t('history.setGame', { set: p.set + 1, game: p.game + 1 }) }}</span>
-        <span class="hi-main" :style="{ color: p.winner === 0 ? c1.main : c2.main }">
-          {{ winnerName(p.winner) }} · {{ endTypeLabel(p.endType) }}
+      <button
+        v-for="{ p, snap } in items"
+        :key="p.seq"
+        class="history-item"
+        :class="{ 'winner-0': p.winner === 0, 'winner-1': p.winner === 1 }"
+        :style="{ '--hc': p.winner === 0 ? c1.main : c2.main }"
+        @click="store.pureMode ? null : (editingSeq = p.seq)"
+      >
+        <span class="hi-top">
+          <span class="hi-seq">#{{ p.seq }}</span>
+          <span class="hi-game">{{ t('history.setGame', { set: p.set + 1, game: p.game + 1 }) }}</span>
+          <span class="hi-serve">
+            {{ t('history.serving', { name: data.players[p.serverPlayer]?.name ?? '—' }) }}
+            <template v-if="!store.pureMode && !p.firstServeIn"> · {{ t('scoring.firstServeFault') }}</template>
+            <template v-if="!store.pureMode && p.lets > 0"> · {{ t('scoring.lets', { n: p.lets }) }}</template>
+          </span>
+        </span>
+        <span class="hi-main">
+          <span class="hi-dot" :style="{ background: p.winner === 0 ? c1.main : c2.main }"></span>
+          <span class="hi-winner" :style="{ color: p.winner === 0 ? c1.main : c2.main }">
+            {{ winnerName(p.winner) }}
+          </span>
+          <span v-if="!store.pureMode" class="hi-how" :class="{ untagged: p.endType === 'unknown' }">
+            {{ endTypeLabel(p.endType) }}
+          </span>
+          <span v-if="hasPointScore(snap)" class="hi-score" :class="{ tb: snap?.inTiebreak }">
+            <span class="hi-p0" :style="{ color: c1.main }">{{ pointsLabel(snap!) }}</span>
+            <span class="hi-cc">:</span>
+            <span class="hi-p1" :style="{ color: c2.main }">{{ pointsLabel2(snap!) }}</span>
+          </span>
+          <span v-else class="hi-over">{{ t('history.gameOver') }}</span>
         </span>
         <span class="hi-sub">
-          {{ t('history.serving', { name: data.players[p.serverPlayer]?.name ?? '—' }) }}
-          <template v-if="!p.firstServeIn"> · {{ t('scoring.firstServeFault') }}</template>
-          <template v-if="p.lets > 0"> · {{ t('scoring.lets', { n: p.lets }) }}</template>
+          <span>{{ t('scoring.colSets') }} {{ snap?.sets[0] ?? 0 }}-{{ snap?.sets[1] ?? 0 }}</span>
+          <span>{{ t('scoring.colGames') }} {{ snap?.games[0] ?? 0 }}-{{ snap?.games[1] ?? 0 }}</span>
+          <span v-if="snap?.inTiebreak" class="hi-tb-badge">{{ t('history.tiebreakTag') }}</span>
         </span>
-        <span class="hi-score">{{ scoreText(snap) }}</span>
       </button>
     </div>
     <div v-if="d.matchOver" class="hint" style="margin-top: 12px">

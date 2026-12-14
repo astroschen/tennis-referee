@@ -6,7 +6,7 @@
  * - 选手姓名、备注、自定义特征属于用户数据，不翻译；预设特征按中文原文存储，显示时再翻译。
  */
 import { ref } from 'vue'
-import type { EndType, MatchConfig, MatchEnd, Mode } from './types'
+import type { EndType, FormatPreset, MatchConfig, MatchEnd, Mode } from './types'
 import { ZH_CALL_LABELS, type CallLabels } from './engine'
 
 export type Lang = 'zh' | 'en'
@@ -17,6 +17,8 @@ const zh = {
   'common.sep': ' ｜ ',
   'common.cancel': '取消',
   'common.done': '完成',
+  'common.on': '开',
+  'common.off': '关',
 
   'app.title': '网球裁判记分',
 
@@ -220,11 +222,14 @@ const zh = {
   'history.title': '逐分历史',
   'history.meta': '共 {n} 分 · 从新到旧 · 点任意一条可修改标记',
   'history.empty': '暂无记录。',
+  'history.pureHint': '纯净模式：不记录得分方式，点击历史条目不能修改标记。',
   'history.setGame': '第{set}盘 第{game}局',
   'history.serving': '{name}发球',
-  'history.scoreGameOver': '盘 {sets} · 局 {games} · 本局结束',
-  'history.scoreTb': '盘 {sets} · 局 {games} · 抢七 {pts}',
-  'history.scorePts': '盘 {sets} · 局 {games} · 分 {pts}',
+  'history.leftRight': '左 : 右',
+  'history.posLeft': '比分在左',
+  'history.posRight': '比分在右',
+  'history.gameOver': '本局结束',
+  'history.tiebreakTag': '抢七',
   'history.matchOver': '比赛已结束，{name} 获胜。',
   'history.editTitle': '修改第 {seq} 分 · {name} 得分',
   'history.editNote':
@@ -243,11 +248,41 @@ const zh = {
   'more.speech': '语音报分（每分结束后朗读比分）',
   'more.light': '浅色模式（户外阳光下更清晰）',
   'more.autoSheet': '得分后自动弹出补标记抽屉（快速模式）',
+  'more.pure': '纯净模式（只记比分，不记得分方式与统计）',
+  'more.pureHint':
+    '开启后每分只记比分：不再询问 ACE / 双误等得分方式，统计页不再展示技术统计；可随时关闭。',
   'more.autoHint':
     '数据会自动暂存在本浏览器（localStorage），刷新不丢失；可随时导出 JSON 自行保存。',
   'more.avatarTitle': '选手头像',
-  'more.avatarHint':
-    '照片会压缩成小图，只保存在本机浏览器，并随导出 / 存档的比赛数据一起保存。',
+  'more.newMatchHint': '当前比赛可以选择保留（存入存档）或放弃。',
+  'newMatch.title': '开始新比赛',
+  'newMatch.curTitle': '当前比赛',
+  'newMatch.keepMatch': '保留（存入存档）',
+  'newMatch.dropMatch': '放弃（不保存）',
+  'newMatch.dropWarn': '放弃后当前比分将被清除，无法恢复。',
+  'newMatch.keepTitle': '新比赛沿用',
+  'newMatch.keepPlayers': '保留选手数据（姓名、头像、颜色等）',
+  'newMatch.keepFormat': '保留比赛赛制',
+  'newMatch.go': '进入比赛设置',
+  'preset.title': '预设赛制',
+  'preset.hint': '先配置好赛制并保存，之后开赛可直接选用。',
+  'preset.save': '保存当前赛制为预设',
+  'preset.namePlaceholder': '预设名称，如：俱乐部周末赛',
+  'preset.empty': '还没有预设赛制，可在赛前设置的「赛制」步骤保存。',
+  'preset.apply': '应用',
+  'preset.defaultName': '我的赛制',
+  'preset.saved': '已保存预设「{name}」',
+  'setup.pure': '纯净模式（只记比分，不记得分方式与统计）',
+  'setup.presetTitle': '预设赛制',
+  'setup.presetUse': '使用',
+  'setup.presetDelete': '删除',
+  'setup.presetNamePlaceholder': '输入名称保存为预设',
+  'setup.presetSave': '保存为预设',
+  'setup.presetApplied': '已应用预设「{name}」',
+  'scoring.tapName': '点击名字可修改',
+  'scoring.editPlayer': '编辑选手',
+  'color.title': '选择颜色',
+  'stats.pureHint': '纯净模式下未记录得分方式，因此没有技术统计。',
   'more.earlyTitle': '提前结束（退赛 / 弃权）',
   'more.earlyRecorded': '本场已登记为{reason}，{name} 一方获胜。',
   'more.earlyNote': '备注：{note}',
@@ -297,13 +332,10 @@ const zh = {
   'more.clearConfirm': '确认清空比分',
   'more.clear': '清空比分（保留选手与赛制）',
   'more.newMatch': '开始新比赛',
-  'more.newMatchHint': '「开始新比赛」会把当前比赛存入存档，然后回到选手设置页。',
-  'more.newMatchConfirm':
-    '确定开始新比赛吗？当前比赛会自动存入存档，之后可在「存档」里恢复。',
 
   // 赛前设置
-  'setup.step1': '1 选手',
-  'setup.step2': '2 赛制',
+  'setup.step1': '1 赛制',
+  'setup.step2': '2 选手',
   'setup.step3': '3 开赛',
   'setup.defaultPlayer': '选手{n}',
   'setup.whoServes': '谁先发球',
@@ -329,7 +361,6 @@ const zh = {
   'avatar.take': '拍照',
   'avatar.gallery': '从相册选',
   'avatar.remove': '删除',
-  'avatar.hint': '照片只存在本机浏览器，会随比赛数据一起导出',
   'avatar.flip': '切换镜头',
   'avatar.errDenied': '未获得摄像头权限，请在浏览器地址栏允许访问摄像头',
   'avatar.errNotFound': '未检测到摄像头',
@@ -382,6 +413,8 @@ const en: Record<MessageKey, string> = {
   'common.sep': ' | ',
   'common.cancel': 'Cancel',
   'common.done': 'Done',
+  'common.on': 'On',
+  'common.off': 'Off',
 
   'app.title': 'Tennis Referee',
 
@@ -572,11 +605,14 @@ const en: Record<MessageKey, string> = {
   'history.title': 'Point history',
   'history.meta': '{n} points · newest first · tap a point to edit its tags',
   'history.empty': 'No points yet.',
+  'history.pureHint': 'Pure mode: shot tags were not recorded, so entries cannot be edited.',
   'history.setGame': 'Set {set} · Game {game}',
   'history.serving': '{name} serving',
-  'history.scoreGameOver': 'Sets {sets} · Games {games} · game over',
-  'history.scoreTb': 'Sets {sets} · Games {games} · Tiebreak {pts}',
-  'history.scorePts': 'Sets {sets} · Games {games} · Points {pts}',
+  'history.leftRight': 'left : right',
+  'history.posLeft': 'score on the left',
+  'history.posRight': 'score on the right',
+  'history.gameOver': 'Game over',
+  'history.tiebreakTag': 'Tiebreak',
   'history.matchOver': 'Match over. {name} wins.',
   'history.editTitle': 'Edit point {seq} · {name} won',
   'history.editNote':
@@ -594,11 +630,41 @@ const en: Record<MessageKey, string> = {
   'more.speech': 'Voice announcements (read the score after each point)',
   'more.light': 'Light mode (clearer in bright sun)',
   'more.autoSheet': 'Auto-open the tag sheet after each point (quick mode)',
+  'more.pure': 'Pure mode (score only — no shot tags, no stats)',
+  'more.pureHint':
+    'When on, each point only records the score: no ACE / double-fault tags, and the stats page hides technical stats. Turn off anytime.',
   'more.autoHint':
     'Data is saved automatically in this browser (localStorage) and survives reloads. Export JSON anytime to keep your own copy.',
   'more.avatarTitle': 'Player photos',
-  'more.avatarHint':
-    'Photos are compressed to small images, stored only in this browser, and saved together with exported / archived match data.',
+  'more.newMatchHint': 'Choose to keep the current match (archived) or discard it.',
+  'newMatch.title': 'Start a new match',
+  'newMatch.curTitle': 'Current match',
+  'newMatch.keepMatch': 'Keep (archive it)',
+  'newMatch.dropMatch': 'Discard (not saved)',
+  'newMatch.dropWarn': 'The current score will be cleared and cannot be recovered.',
+  'newMatch.keepTitle': 'Carry over to the new match',
+  'newMatch.keepPlayers': 'Keep player data (names, photos, colors…)',
+  'newMatch.keepFormat': 'Keep the match format',
+  'newMatch.go': 'Open match setup',
+  'preset.title': 'Format presets',
+  'preset.hint': 'Configure a format once, save it, then pick it directly for future matches.',
+  'preset.save': 'Save current format as a preset',
+  'preset.namePlaceholder': 'Preset name, e.g. Club weekend',
+  'preset.empty': 'No presets yet. Save one from the "Format" step in match setup.',
+  'preset.apply': 'Apply',
+  'preset.defaultName': 'My format',
+  'preset.saved': 'Preset "{name}" saved',
+  'setup.pure': 'Pure mode (score only — no shot tags, no stats)',
+  'setup.presetTitle': 'Format presets',
+  'setup.presetUse': 'Use',
+  'setup.presetDelete': 'Delete',
+  'setup.presetNamePlaceholder': 'Name it and save as a preset',
+  'setup.presetSave': 'Save as preset',
+  'setup.presetApplied': 'Preset "{name}" applied',
+  'scoring.tapName': 'Tap a name to edit it',
+  'scoring.editPlayer': 'Edit player',
+  'color.title': 'Pick a color',
+  'stats.pureHint': 'Pure mode was on, so shot tags were not recorded and there are no technical stats.',
   'more.earlyTitle': 'Early end (retirement / default)',
   'more.earlyRecorded': 'This match is recorded as: {reason}. {name} wins.',
   'more.earlyNote': ' Note: {note}',
@@ -648,12 +714,9 @@ const en: Record<MessageKey, string> = {
   'more.clearConfirm': 'Confirm clear',
   'more.clear': 'Clear score (keep players and format)',
   'more.newMatch': 'New match',
-  'more.newMatchHint': '"New match" archives the current match and returns to the player setup screen.',
-  'more.newMatchConfirm':
-    'Start a new match? The current match is archived automatically and can be restored later from "Archive".',
 
-  'setup.step1': '1 Players',
-  'setup.step2': '2 Format',
+  'setup.step1': '1 Format',
+  'setup.step2': '2 Players',
   'setup.step3': '3 Start',
   'setup.defaultPlayer': 'Player {n}',
   'setup.whoServes': 'Who serves first',
@@ -677,7 +740,6 @@ const en: Record<MessageKey, string> = {
   'avatar.take': 'Take photo',
   'avatar.gallery': 'From gallery',
   'avatar.remove': 'Remove',
-  'avatar.hint': 'Photos stay in this browser and are exported with the match data',
   'avatar.flip': 'Switch camera',
   'avatar.errDenied': 'Camera permission denied. Allow camera access in the address bar.',
   'avatar.errNotFound': 'No camera found',
@@ -771,6 +833,27 @@ export function formatLabel(config: Pick<MatchConfig, 'setsToWin' | 'noAd' | 'tb
     config.noAd ? t('format.noAd') : t('format.ad'),
   ]
   if (config.tbNoAd) parts.push(t('format.tbNoAdShort'))
+  return parts.join(' · ')
+}
+
+/** 预设赛制列表里的简短摘要：「单打 · 3盘2胜 · 每盘6局 · 抢七」 */
+export function presetSummary(config: FormatPreset['config']): string {
+  const known = config.gamesPerSet === 3 || config.gamesPerSet === 4 || config.gamesPerSet === 6
+  const games = known
+    ? t(('format.first' + config.gamesPerSet) as MessageKey)
+    : `${t('format.gamesLabel')} ${config.gamesPerSet}`
+  const parts = [
+    config.mode === 'doubles' ? t('mode.doubles') : t('mode.singles'),
+    t('format.sets', { bestOf: config.setsToWin * 2 - 1, setsToWin: config.setsToWin }),
+    games,
+    config.finalSetFormat === 'tb5'
+      ? t('format.tb5Short')
+      : config.finalSetFormat === 'tiebreak'
+        ? t('format.tb')
+        : config.finalSetFormat === 'super_tb'
+          ? t('format.superTb')
+          : t('format.long'),
+  ]
   return parts.join(' · ')
 }
 

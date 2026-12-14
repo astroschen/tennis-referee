@@ -72,8 +72,23 @@ await page.evaluate(() => localStorage.clear())
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(400)
 
-console.log('▶ Step 1 选手')
+// 新用户默认浅色主题
+const themeDefault = await page.evaluate(() => document.documentElement.dataset.theme)
+console.log(`  ${themeDefault === 'light' ? '✅' : '❌'} 无本地存储时默认浅色主题（实际 ${themeDefault}）`)
+if (themeDefault !== 'light') errors.push('默认主题不是浅色: ' + themeDefault)
+
+console.log('▶ Step 1 赛制')
 await assertVisible('.setup', 'Setup 页面')
+await assertVisible('.setup-form', '赛制表单')
+const stepsText = await page.evaluate(() =>
+  [...document.querySelectorAll('.steps span')].map((s) => s.textContent.trim()).join(',')
+)
+console.log(`  ${stepsText === '1 赛制,2 选手,3 开赛' ? '✅' : '❌'} 步骤顺序（${stepsText}）`)
+if (stepsText !== '1 赛制,2 选手,3 开赛') errors.push('步骤顺序错误: ' + stepsText)
+
+console.log('▶ Step 2 选手')
+await clickText('下一步')
+await sleep(250)
 await assertVisible('.setup-players', '选手卡片容器')
 const playerCards = await page.evaluate(() => document.querySelectorAll('.player-editor').length)
 console.log(`  ${playerCards === 2 ? '✅' : '❌'} 单打应显示 2 个选手编辑卡（实际 ${playerCards}）`)
@@ -88,13 +103,16 @@ const teamBadges = await page.evaluate(() => [...document.querySelectorAll('.tea
 console.log(`  ${teamBadges[0] === 'A 方' && teamBadges[1] === 'B 方' ? '✅' : '❌'} 单打队伍标签（${teamBadges.join(', ')}）`)
 if (!(teamBadges[0] === 'A 方' && teamBadges[1] === 'B 方')) errors.push('单打队伍标签错误: ' + teamBadges.join(','))
 
-// 加特征
-await clickText('左手拍')
+// 预设特征已移除；此处仅截图记录选手步骤
 await sleep(100)
 await shot('01-setup-step1')
 
-console.log('▶ 切换双打')
-await clickText('双打')
+console.log('▶ 回赛制步切换双打')
+await clickText('上一步')
+await sleep(250)
+await clickText('双打', '.seg button')
+await sleep(250)
+await clickText('下一步')
 await sleep(250)
 const dcards = await page.evaluate(() => document.querySelectorAll('.player-editor').length)
 const dbadges = await page.evaluate(() => [...document.querySelectorAll('.team-badge')].map((e) => e.textContent.trim()))
@@ -104,14 +122,12 @@ if (dcards !== 4) errors.push('双打选手卡数量异常: ' + dcards)
 await shot('02-setup-doubles')
 
 // 回到单打继续
-await clickText('单打')
+await clickText('上一步')
 await sleep(250)
-
-console.log('▶ Step 2 赛制')
+await clickText('单打', '.seg button')
+await sleep(250)
 await clickText('下一步')
 await sleep(250)
-await assertVisible('.setup-form', '赛制表单')
-await shot('03-setup-step2')
 
 console.log('▶ Step 3 开赛')
 await clickText('下一步')
@@ -235,18 +251,22 @@ if (!parsed || parsed.version !== 1) errors.push('导出 JSON 非法')
 await shot('11-more')
 
 console.log('▶ 浅色主题')
+// 默认已是浅色；点击开关切到深色再切回来验证双向生效
+const themeBeforeToggle = await page.evaluate(() => document.documentElement.dataset.theme)
 await page.evaluate(() => {
-  const cbs = [...document.querySelectorAll('.switch-row input[type=checkbox]')]
-  cbs[1].click()
+  const rows = [...document.querySelectorAll('.switch-row')]
+  rows.find((e) => e.textContent.includes('浅色'))?.querySelector('input')?.click()
 })
 await sleep(400)
 const theme = await page.evaluate(() => document.documentElement.dataset.theme)
-console.log(`  ${theme === 'light' ? '✅' : '❌'} 主题切换为 ${theme}`)
-if (theme !== 'light') errors.push('主题切换失败')
+console.log(`  ${themeBeforeToggle === 'light' ? '✅' : '❌'} 进入更多页时为浅色（默认，实际 ${themeBeforeToggle}）`)
+if (themeBeforeToggle !== 'light') errors.push('默认浅色主题失败: ' + themeBeforeToggle)
+console.log(`  ${theme === 'dark' ? '✅' : '❌'} 关闭浅色开关后为深色（实际 ${theme}）`)
+if (theme !== 'dark') errors.push('切换到深色失败')
 await shot('12-light-theme')
 await page.evaluate(() => {
-  const cbs = [...document.querySelectorAll('.switch-row input[type=checkbox]')]
-  cbs[1].click()
+  const rows = [...document.querySelectorAll('.switch-row')]
+  rows.find((e) => e.textContent.includes('浅色'))?.querySelector('input')?.click()
 })
 await sleep(300)
 

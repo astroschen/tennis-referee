@@ -82,6 +82,22 @@ export interface ArchiveEntry {
   data: MatchData
 }
 
+/** 预设赛制：只含赛制本身，不含先发球方 / 站位等每次开赛才定的事项 */
+export interface FormatPreset {
+  id: string
+  name: string
+  config: Pick<
+    MatchConfig,
+    'mode' | 'setsToWin' | 'gamesPerSet' | 'noAd' | 'tbNoAd' | 'finalSetFormat' | 'changeEnds'
+  >
+}
+
+/** 新开比赛时带到设置页的预填数据（保留选手 / 保留赛制） */
+export interface SetupPrefill {
+  players?: Player[]
+  format?: FormatPreset['config']
+}
+
 // 结束方式 / 结束原因的中英文名称见 src/i18n.ts（endTypeLabel / endChipLabel / endReasonLabel）
 
 /** 结束方式是否与「谁得分」矛盾（发球方得分不可能双误，接发方得分不可能 ACE / 发球直得） */

@@ -84,6 +84,10 @@ button {
   font-size: 12px;
 }
 
+.hint.ok {
+  color: var(--ok);
+}
+
 /* ============ 通用控件 ============ */
 .btn {
   border: 1px solid var(--border-strong);
@@ -113,6 +117,11 @@ button {
 
 .btn.ghost {
   background: transparent;
+}
+
+.btn.ghost.danger {
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .btn.danger {
@@ -372,7 +381,8 @@ button {
   transition: transform 0.1s;
 }
 
-.swatch.sel {
+.swatch.sel,
+.swatch.on {
   border-color: var(--text);
   transform: scale(1.12);
 }
@@ -981,10 +991,39 @@ button {
 }
 
 /* ============ 历史页 ============ */
+.hi-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.hi-legend-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hi-legend-side .hi-dot {
+  width: 8px;
+  height: 8px;
+}
+
+.hi-legend-pos {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--hint);
+}
+
 .history-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .history-item {
@@ -995,29 +1034,38 @@ button {
   cursor: pointer;
   background: var(--surface);
   border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
   border-radius: 12px;
-  padding: 8px 12px;
+  padding: 9px 12px 8px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  flex-direction: column;
+  gap: 4px;
   font-size: 13px;
+}
+
+.history-item.winner-0 {
+  border-left-color: var(--hc);
+}
+
+.history-item.winner-1 {
+  border-left-color: var(--hc);
 }
 
 .history-item:active {
   border-color: var(--border-strong);
+  border-left-color: var(--hc);
   background: var(--surface2);
 }
 
-.hi-score {
-  margin-left: auto;
-  color: var(--muted);
+.hi-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  color: var(--hint);
 }
 
 .hi-seq {
-  color: var(--hint);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1025,13 +1073,100 @@ button {
   color: var(--muted);
 }
 
+.hi-serve {
+  margin-left: auto;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hi-main {
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+}
+
+.hi-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.hi-winner {
+  font-weight: 700;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hi-how {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface3);
+  border-radius: 8px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.hi-how.untagged {
+  color: var(--hint);
+  background: transparent;
+  border: 1px dashed var(--border);
+  padding: 1px 7px;
+}
+
+/* 该分结束后的局内比分：大号、双方各自着色，左侧恒为 A 方 */
+.hi-score {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.hi-score.tb {
+  font-size: 17px;
+}
+
+.hi-cc {
+  color: var(--hint);
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.hi-over {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface3);
+  border-radius: 8px;
+  padding: 3px 9px;
+  white-space: nowrap;
 }
 
 .hi-sub {
-  color: var(--hint);
+  display: flex;
+  align-items: center;
+  gap: 12px;
   font-size: 12px;
+  color: var(--hint);
+  font-variant-numeric: tabular-nums;
+}
+
+.hi-tb-badge {
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 1px 7px;
+  font-size: 11px;
 }
 
 /* ============ 更多页 ============ */
@@ -1333,3 +1468,131 @@ button {
 .lang-seg button {
   min-width: 72px;
 }
+
+/* ============ 纯净模式 / 新比赛面板 / 预设赛制 / 记分牌编辑 ============ */
+
+.hint.warn {
+  color: var(--danger);
+}
+
+/* 记分牌：头像可点（比赛中改头像 / 颜色） */
+.sb-avatar-btn {
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.sb-avatar-btn:disabled {
+  cursor: default;
+}
+
+.sb-avatar-group {
+  display: inline-flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.sb-avatar-group .sb-avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 12px;
+}
+
+/* 记分牌：名字可点改名字 */
+.sb-name-text {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-name-sep {
+  color: var(--muted);
+}
+
+.sb-name-input {
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--surface3);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 1px 6px;
+  width: 110px;
+  min-width: 0;
+  outline: none;
+}
+
+/* 预设赛制列表 */
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--surface2);
+}
+
+.preset-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preset-name {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-desc {
+  font-size: 11px;
+  color: var(--hint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-save-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.preset-save-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 10px;
+  outline: none;
+}
+
+.preset-save-row input:focus {
+  border-color: var(--accent);
+}
+
+/* 头像按钮化后的统一外观（AvatarPicker 预览） */
+button.ap-preview {
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* AvatarPicker 弹出的颜色面板：复用 .swatches / .swatch(.on) */

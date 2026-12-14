@@ -92,7 +92,11 @@ const metrics = computed(() => [
       </div>
     </div>
 
-    <div class="metrics-grid">
+    <div v-if="store.pureMode" class="card">
+      <div class="card-title">{{ t('more.pure') }}</div>
+      <p class="hint">{{ t('stats.pureHint') }}</p>
+    </div>
+    <div v-else class="metrics-grid">
       <div v-for="m in metrics" :key="m.label" class="metric">
         <span class="metric-label">{{ m.label }}</span>
         <div class="metric-vals">

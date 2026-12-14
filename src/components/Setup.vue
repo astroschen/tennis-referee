@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useStore } from '../store'
-import { t, teamSideLabel } from '../i18n'
-import type { MatchConfig, Mode, Player } from '../types'
+import { presetSummary, t, teamSideLabel } from '../i18n'
+import type { FormatPreset, MatchConfig, Mode, Player } from '../types'
 import PlayerEditor, { type PlayerDraft } from './PlayerEditor.vue'
 
 const store = useStore()
@@ -35,11 +35,73 @@ const firstServer = ref<0 | 1>(0)
 const firstServerPlayer = ref<[number, number]>([0, 0])
 const team0Left = ref(true)
 const changeEnds = ref(true)
+const toast = ref('')
+
+function currentFormat(): FormatPreset['config'] {
+  return {
+    mode: mode.value,
+    setsToWin: setsToWin.value,
+    gamesPerSet: gamesPerSet.value,
+    noAd: noAd.value,
+    tbNoAd: tbNoAd.value,
+    finalSetFormat: finalSetFormat.value,
+    changeEnds: changeEnds.value,
+  }
+}
+
+function applyFormat(f: FormatPreset['config']) {
+  mode.value = f.mode
+  setsToWin.value = f.setsToWin
+  gamesPerSet.value = f.gamesPerSet
+  noAd.value = f.noAd
+  tbNoAd.value = f.tbNoAd ?? false
+  finalSetFormat.value = f.finalSetFormat
+  changeEnds.value = f.changeEnds ?? true
+}
 
 function switchMode(m: Mode) {
+  if (mode.value === m) return
   mode.value = m
+  // 切换单双打时选手人数不同，用默认名单重建（保留过的选手在进入本页时已恢复）
   players.value = toDraft(m === 'singles' ? DEFAULT_PLAYERS_SINGLES : DEFAULT_PLAYERS_DOUBLES)
   firstServerPlayer.value = [0, 0]
+}
+
+// 新开比赛带来的预填（保留选手 / 保留赛制 / 预设赛制）
+onMounted(() => {
+  const pre = store.takeSetupPrefill()
+  if (!pre) return
+  if (pre.format) applyFormat(pre.format)
+  if (pre.players?.length) {
+    mode.value = pre.players.length === 4 ? 'doubles' : 'singles'
+    players.value = pre.players.map((p) => ({
+      name: p.name,
+      color: p.color,
+      traits: [...p.traits],
+      note: p.note,
+      customTrait: '',
+      ...(p.avatar ? { avatar: p.avatar } : {}),
+    }))
+    firstServerPlayer.value = [0, 0]
+  }
+})
+
+// ---- 预设赛制 ----
+const presetName = ref('')
+function savePreset() {
+  const name = presetName.value.trim()
+  store.savePreset(name, currentFormat())
+  toast.value = t('setup.presetApplied', { name: name || t('preset.defaultName') })
+  presetName.value = ''
+  window.setTimeout(() => (toast.value = ''), 2500)
+}
+function applyPreset(p: FormatPreset) {
+  applyFormat(p.config)
+  toast.value = t('setup.presetApplied', { name: p.name })
+  window.setTimeout(() => (toast.value = ''), 2500)
+}
+function deletePreset(id: string) {
+  store.deletePreset(id)
 }
 
 function patchPlayer(i: number, patch: Partial<PlayerDraft>) {
@@ -96,25 +158,12 @@ function start() {
     </header>
 
     <template v-if="step === 0">
-      <div class="seg">
-        <button :class="{ on: mode === 'singles' }" @click="switchMode('singles')">{{ t('mode.singles') }}</button>
-        <button :class="{ on: mode === 'doubles' }" @click="switchMode('doubles')">{{ t('mode.doubles') }}</button>
-      </div>
-      <div class="setup-players">
-        <PlayerEditor
-          v-for="(p, i) in players"
-          :key="i"
-          :p="p"
-          :idx="i"
-          :team="teamOfIndex(i)"
-          :doubles="mode === 'doubles'"
-          @change="(patch) => patchPlayer(i, patch)"
-        />
-      </div>
-    </template>
-
-    <template v-if="step === 1">
       <div class="card setup-form">
+        <label class="form-label">{{ t('mode.singles') }} / {{ t('mode.doubles') }}</label>
+        <div class="seg">
+          <button :class="{ on: mode === 'singles' }" @click="switchMode('singles')">{{ t('mode.singles') }}</button>
+          <button :class="{ on: mode === 'doubles' }" @click="switchMode('doubles')">{{ t('mode.doubles') }}</button>
+        </div>
         <label class="form-label">{{ t('format.setsLabel') }}</label>
         <div class="seg">
           <button :class="{ on: setsToWin === 1 }" @click="setsToWin = 1">{{ t('format.set1') }}</button>
@@ -149,6 +198,42 @@ function start() {
           <button :class="{ on: changeEnds }" @click="changeEnds = true">{{ t('format.changeEndsOn') }}</button>
           <button :class="{ on: !changeEnds }" @click="changeEnds = false">{{ t('format.changeEndsOff') }}</button>
         </div>
+
+        <label class="form-label">{{ t('setup.pure') }}</label>
+        <div class="seg">
+          <button :class="{ on: !store.pureMode }" @click="store.setPureMode(false)">{{ t('common.off') }}</button>
+          <button :class="{ on: store.pureMode }" @click="store.setPureMode(true)">{{ t('common.on') }}</button>
+        </div>
+
+        <label class="form-label">{{ t('setup.presetTitle') }}</label>
+        <p class="hint">{{ t('preset.hint') }}</p>
+        <template v-if="store.presets.length">
+          <div v-for="p in store.presets" :key="p.id" class="preset-row">
+            <span class="preset-name">{{ p.name }}</span>
+            <span class="preset-desc">{{ presetSummary(p.config) }}</span>
+            <button class="btn small" @click="applyPreset(p)">{{ t('setup.presetUse') }}</button>
+            <button class="btn small ghost danger" @click="deletePreset(p.id)">{{ t('setup.presetDelete') }}</button>
+          </div>
+        </template>
+        <div class="field-row preset-save">
+          <input class="input" :placeholder="t('setup.presetNamePlaceholder')" v-model="presetName" />
+          <button class="btn small" @click="savePreset">{{ t('setup.presetSave') }}</button>
+        </div>
+        <p v-if="toast" class="hint ok">{{ toast }}</p>
+      </div>
+    </template>
+
+    <template v-if="step === 1">
+      <div class="setup-players">
+        <PlayerEditor
+          v-for="(p, i) in players"
+          :key="i"
+          :p="p"
+          :idx="i"
+          :team="teamOfIndex(i)"
+          :doubles="mode === 'doubles'"
+          @change="(patch) => patchPlayer(i, patch)"
+        />
       </div>
     </template>
 

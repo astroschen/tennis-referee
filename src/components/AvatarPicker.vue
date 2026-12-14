@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import { fileToAvatar, videoFrameToAvatar } from '../avatar'
-import { paletteOf } from '../palette'
-import { t } from '../i18n'
+import { PALETTE, paletteOf } from '../palette'
+import { colorName, t } from '../i18n'
 
 const props = defineProps<{
   avatar?: string
@@ -13,6 +13,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'change', avatar: string | undefined): void
+  (e: 'colorChange', color: string): void
 }>()
 
 const pal = computed(() => paletteOf(props.color))
@@ -21,6 +22,16 @@ const error = ref('')
 
 const cameraInput = ref<HTMLInputElement | null>(null)
 const galleryInput = ref<HTMLInputElement | null>(null)
+
+// ---- 头像 / 颜色面板（点击头像打开） ----
+const panelOpen = ref(false)
+function openPanel() {
+  error.value = ''
+  panelOpen.value = true
+}
+function pickColor(key: string) {
+  if (key !== props.color) emit('colorChange', key)
+}
 
 // ---- 实时取景（getUserMedia） ----
 const cameraOpen = ref(false)
@@ -128,6 +139,11 @@ async function onFile(e: Event) {
   }
 }
 
+function removeAvatar() {
+  emit('change', undefined)
+  panelOpen.value = false
+}
+
 onBeforeUnmount(() => {
   session++
   stopStream()
@@ -136,19 +152,17 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="avatar-picker">
-    <div class="ap-preview" :style="{ background: pal.main, color: pal.deep }">
+    <button
+      type="button"
+      class="ap-preview"
+      :style="{ background: pal.main, color: pal.deep }"
+      :title="t('scoring.editPlayer')"
+      @click="openPanel"
+    >
       <img v-if="avatar" class="ap-img" :src="avatar" alt="" />
       <span v-else>{{ initial }}</span>
-    </div>
-    <div class="ap-body">
-      <div class="ap-actions">
-        <button class="btn small ap-open-camera" @click="openCamera">{{ t('avatar.take') }}</button>
-        <button class="btn small ghost ap-open-gallery" @click="galleryInput?.click()">{{ t('avatar.gallery') }}</button>
-        <button v-if="avatar" class="btn small ghost ap-remove" @click="emit('change', undefined)">{{ t('avatar.remove') }}</button>
-      </div>
-      <p v-if="error" class="ap-error">{{ error }}</p>
-      <p v-else class="ap-hint">{{ t('avatar.hint') }}</p>
-    </div>
+    </button>
+    <p v-if="error" class="ap-error">{{ error }}</p>
     <input
       ref="cameraInput"
       class="ap-file ap-file-camera"
@@ -160,6 +174,37 @@ onBeforeUnmount(() => {
     <input ref="galleryInput" class="ap-file ap-file-gallery" type="file" accept="image/*" @change="onFile" />
 
     <Teleport to="body">
+      <div v-if="panelOpen" class="sheet-wrap" @click.self="panelOpen = false">
+        <div class="sheet">
+          <div class="sheet-title">{{ name }} · {{ t('scoring.editPlayer') }}</div>
+
+          <div class="sheet-label">{{ t('color.title') }}</div>
+          <div class="swatches">
+            <button
+              v-for="c in PALETTE"
+              :key="c.key"
+              type="button"
+              class="swatch"
+              :class="{ on: c.key === color }"
+              :style="{ background: c.main }"
+              :title="colorName(c.key)"
+              @click="pickColor(c.key)"
+            ></button>
+          </div>
+
+          <div class="sheet-label">{{ t('more.avatarTitle') }}</div>
+          <div class="sheet-row">
+            <button class="chip action ap-open-camera" @click="openCamera">{{ t('avatar.take') }}</button>
+            <button class="chip action ap-open-gallery" @click="galleryInput?.click()">{{ t('avatar.gallery') }}</button>
+            <button v-if="avatar" class="chip action ap-remove" @click="removeAvatar">{{ t('avatar.remove') }}</button>
+          </div>
+
+          <div class="sheet-actions">
+            <button class="btn primary small" @click="panelOpen = false">{{ t('common.done') }}</button>
+          </div>
+        </div>
+      </div>
+
       <div v-if="cameraOpen" class="sheet-wrap" @click.self="closeCamera">
         <div class="sheet">
           <div class="sheet-title">{{ t('avatar.take') }}</div>

@@ -47,7 +47,9 @@ await page.reload({ waitUntil: 'networkidle0' })
 await sleep(400)
 
 console.log('▶ 双打 Setup')
-await clickText('双打')
+await clickText('双打', '.seg button') // 第 1 步是赛制：模式切换在赛制卡里
+await sleep(300)
+await clickText('下一步')
 await sleep(250)
 const badges = await page.evaluate(() => [...document.querySelectorAll('.team-badge')].map((e) => e.textContent.trim()))
 check('双打 4 张卡且标签为 A队1/A队2/B队1/B队2', JSON.stringify(badges) === '["A队 1","A队 2","B队 1","B队 2"]', badges.join('|'))
@@ -58,8 +60,6 @@ const names = ['甲一', '甲二', '乙一', '乙二']
 for (let i = 0; i < 4; i++) await inputs[i].type(names[i])
 await sleep(200)
 
-await clickText('下一步')
-await sleep(200)
 await clickText('下一步')
 await sleep(250)
 

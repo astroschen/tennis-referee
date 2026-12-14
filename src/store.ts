@@ -3,11 +3,13 @@ import { computed, ref, watch } from 'vue'
 import type {
   ArchiveEntry,
   EndType,
+  FormatPreset,
   MatchConfig,
   MatchData,
   MatchEnd,
   Player,
   PointRecord,
+  SetupPrefill,
 } from './types'
 import { sanitizeEndType } from './types'
 import { derive, rebaseLog, scoreCallText } from './engine'
@@ -282,6 +284,29 @@ interface Persisted {
   autoSheet: boolean
   lang: Lang
   archive: ArchiveEntry[]
+  pureMode: boolean
+  presets: FormatPreset[]
+}
+
+/** 校验单个预设赛制；损坏则丢弃（预设是软数据，不值得为此报错） */
+function sanitizePreset(p: any): FormatPreset | null {
+  if (!p || typeof p !== 'object' || typeof p.id !== 'string' || typeof p.name !== 'string') return null
+  const c = p.config
+  if (!c || typeof c !== 'object') return null
+  if (c.mode !== 'singles' && c.mode !== 'doubles') return null
+  if (!isInt(c.setsToWin, 1, 5) || !isInt(c.gamesPerSet, 1, 20)) return null
+  if (typeof c.noAd !== 'boolean') return null
+  if (!FINAL_FORMATS.includes(c.finalSetFormat)) return null
+  const config: FormatPreset['config'] = {
+    mode: c.mode,
+    setsToWin: c.setsToWin,
+    gamesPerSet: c.gamesPerSet,
+    noAd: c.noAd,
+    tbNoAd: typeof c.tbNoAd === 'boolean' ? c.tbNoAd : false,
+    finalSetFormat: c.finalSetFormat,
+    changeEnds: typeof c.changeEnds === 'boolean' ? c.changeEnds : true,
+  }
+  return { id: p.id, name: p.name, config }
 }
 
 /**
@@ -293,10 +318,12 @@ function loadPersisted(): Persisted {
     data: null,
     uiMode: 'quick',
     speechOn: false,
-    theme: 'dark',
+    theme: 'light',
     autoSheet: true,
     lang: 'zh',
     archive: [],
+    pureMode: false,
+    presets: [],
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -325,14 +352,24 @@ function loadPersisted(): Persisted {
       const v = validateMatchData(state.data)
       data = v.ok ? v.value : loosenStored(state.data)
     }
+    const presets: FormatPreset[] = []
+    if (Array.isArray(state.presets)) {
+      for (const p of state.presets) {
+        const v = sanitizePreset(p)
+        if (v) presets.push(v)
+      }
+    }
     return {
       data,
       uiMode: state.uiMode === 'detailed' ? 'detailed' : 'quick',
       speechOn: !!state.speechOn,
-      theme: state.theme === 'light' ? 'light' : 'dark',
+      // 默认浅色；已有用户保存的主题照旧保留
+      theme: state.theme === 'dark' ? 'dark' : 'light',
       autoSheet: state.autoSheet !== false,
       lang: state.lang === 'en' ? 'en' : 'zh',
       archive: archive.slice(0, ARCHIVE_LIMIT),
+      pureMode: !!state.pureMode,
+      presets: presets.slice(0, 20),
     }
   } catch {
     return fallback
@@ -351,7 +388,17 @@ export const useStore = defineStore('tennis-referee', () => {
   setI18nLang(initial.lang)
   const lang = computed<Lang>(() => getLang())
   const archive = ref<ArchiveEntry[]>(initial.archive)
+  const pureMode = ref<boolean>(initial.pureMode)
+  const presets = ref<FormatPreset[]>(initial.presets)
   const page = ref<Page>('scoring')
+
+  // ---- 新开比赛的预填（保留选手 / 保留赛制），不持久化，Setup 挂载时消费一次 ----
+  const setupPrefill = ref<SetupPrefill | null>(null)
+  function takeSetupPrefill(): SetupPrefill | null {
+    const v = setupPrefill.value
+    setupPrefill.value = null
+    return v
+  }
 
   // ---- 派生状态（记分牌等页面共用；包含退赛 / 弃权造成的提前结束） ----
   const derived = computed(() =>
@@ -371,6 +418,10 @@ export const useStore = defineStore('tennis-referee', () => {
     if (!cur) return
     const d = derive(cur.config, cur.log, cur.ended)
     if (d.matchOver) return
+    // 纯净模式：只记比分，不采集结束方式 / 一发 / 擦网
+    if (pureMode.value) {
+      opts = {}
+    }
     // 与得分方矛盾的结束方式（发球方得分却标双误等）一律归为「未标记」
     const endType = sanitizeEndType(opts.endType ?? 'unknown', winner === d.serverTeam)
     let firstServeIn = opts.firstServeIn ?? true
@@ -572,9 +623,31 @@ export const useStore = defineStore('tennis-referee', () => {
     }
   }
 
-  function newMatch() {
+  /** 新开比赛：由调用方明确决定当前比赛的去留与要保留的数据 */
+  function newMatch(opts: { keepMatch: boolean; keepPlayers: boolean; keepFormat: boolean }) {
     const cur = data.value
-    if (cur && cur.log.length > 0) archiveCurrent()
+    if (!opts.keepMatch) {
+      // 放弃：直接丢弃当前比赛，不写存档
+    } else if (cur && cur.log.length > 0) {
+      archiveCurrent()
+    }
+    const prefill: SetupPrefill = {}
+    if (cur) {
+      if (opts.keepPlayers) prefill.players = clone(cur.players)
+      if (opts.keepFormat) {
+        const c = cur.config
+        prefill.format = {
+          mode: c.mode,
+          setsToWin: c.setsToWin,
+          gamesPerSet: c.gamesPerSet,
+          noAd: c.noAd,
+          tbNoAd: c.tbNoAd ?? false,
+          finalSetFormat: c.finalSetFormat,
+          changeEnds: c.changeEnds ?? true,
+        }
+      }
+    }
+    setupPrefill.value = prefill
     data.value = null
     page.value = 'scoring'
   }
@@ -596,6 +669,39 @@ export const useStore = defineStore('tennis-referee', () => {
   }
   function setAutoSheet(v: boolean) {
     autoSheet.value = v
+  }
+  function setPureMode(v: boolean) {
+    pureMode.value = v
+  }
+
+  // ---- 预设赛制 ----
+  function savePreset(name: string, config: FormatPreset['config']): string {
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    presets.value = [
+      { id, name: name.trim() || t('preset.defaultName'), config: { ...config } },
+      ...presets.value,
+    ].slice(0, 20)
+    return id
+  }
+  function deletePreset(id: string) {
+    presets.value = presets.value.filter((p) => p.id !== id)
+  }
+
+  // ---- 比赛中编辑选手（改名 / 颜色 / 特征 / 备注） ----
+  function updatePlayer(index: number, patch: Partial<Pick<Player, 'name' | 'color' | 'traits' | 'note'>>) {
+    const cur = data.value
+    if (!cur || !Number.isInteger(index) || index < 0 || index >= cur.players.length) return
+    const next: Player = { ...cur.players[index] }
+    if (patch.name !== undefined) {
+      const name = patch.name.trim()
+      if (name) next.name = name
+    }
+    if (patch.color !== undefined && PALETTE.some((c) => c.key === patch.color)) {
+      next.color = patch.color
+    }
+    if (patch.traits !== undefined) next.traits = patch.traits.filter((x) => typeof x === 'string' && x)
+    if (patch.note !== undefined) next.note = patch.note
+    data.value = { ...cur, players: cur.players.map((p, i) => (i === index ? next : p)) }
   }
 
   /** 设置 / 清除某位选手的头像（index 为 players 数组下标） */
@@ -645,6 +751,8 @@ export const useStore = defineStore('tennis-referee', () => {
           autoSheet: autoSheet.value,
           lang: lang.value,
           archive: list,
+          pureMode: pureMode.value,
+          presets: presets.value,
         },
         version: 1,
       })
@@ -652,7 +760,7 @@ export const useStore = defineStore('tennis-referee', () => {
   }
 
   watch(
-    [data, uiMode, speechOn, theme, autoSheet, archive, lang],
+    [data, uiMode, speechOn, theme, autoSheet, archive, lang, pureMode, presets],
     () => {
       try {
         writePersisted(archive.value)
@@ -687,6 +795,8 @@ export const useStore = defineStore('tennis-referee', () => {
     autoSheet,
     lang,
     archive,
+    pureMode,
+    presets,
     page,
     storageWarning,
     derived,
@@ -708,12 +818,17 @@ export const useStore = defineStore('tennis-referee', () => {
     importData,
     resetMatch,
     newMatch,
+    takeSetupPrefill,
     setPage,
     setUiMode,
     setSpeech,
     setTheme,
     setAutoSheet,
+    setPureMode,
     setLang,
     setPlayerAvatar,
+    updatePlayer,
+    savePreset,
+    deletePreset,
   }
 })
