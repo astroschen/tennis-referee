@@ -100,6 +100,10 @@ await nameInputs[1].type('张伟')
 console.log('▶ 选手头像：拍照（实时取景）与从相册选')
 const editorCount = await page.evaluate(() => document.querySelectorAll('.player-editor').length)
 check('设置页每位选手都有头像入口', editorCount === 2, String(editorCount))
+const hintTexts = await page.evaluate(() =>
+  [...document.querySelectorAll('.player-editor .avatar-hint')].map((e) => e.textContent.trim())
+)
+check('头像下方有操作提示（拍照 / 选照片 / 换颜色）', hintTexts.length === 2 && hintTexts[0].includes('点头像'), hintTexts.join(' | '))
 
 // 头像 / 颜色 / 拍照入口统一收进点击头像弹出的面板
 await page.evaluate(() => {
@@ -198,6 +202,15 @@ const sbAvatars = await page.evaluate(() =>
 check('记分牌显示两位选手的头像', sbAvatars.length === 2, String(sbAvatars.length))
 
 console.log('▶ 比赛中点名字改名、点头像换颜色')
+const editHints = await page.evaluate(() => ({
+  nameDeco: getComputedStyle(document.querySelector('.sb-name-text')).textDecorationStyle,
+  avatar: getComputedStyle(document.querySelector('.sb-avatar-btn'), '::after').content,
+}))
+check(
+  '记分牌名字带虚线提示、头像带铅笔小标',
+  editHints.nameDeco === 'dotted' && editHints.avatar.includes('✎'),
+  JSON.stringify(editHints)
+)
 await page.evaluate(() => document.querySelector('.sb-name-text').click())
 await sleep(150)
 const nameInput = await page.$('.sb-name-input')
@@ -300,10 +313,12 @@ const games = await page.evaluate(() =>
 check('局数 1-0', games[0] === '1' && games[1] === '0', games.join('-'))
 await shot('20-features-scoring')
 
-console.log('▶ 关闭「得分后自动弹出补标记抽屉」')
+console.log('▶ 默认不自动弹抽屉；打开开关后每分弹出')
 const ptsBefore = await page.evaluate(() =>
   JSON.parse(localStorage.getItem('tennis-referee-v1')).state.data.log.length
 )
+// 开关默认关。先开 → 记 1 分验证弹抽屉 → 关抽屉 → 撤销该分 → 关开关，
+// 再记 1 分验证默认不弹。净效果与原来一致：本节净加 1 分。
 await nav('更多')
 await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.switch-row')]
@@ -313,15 +328,92 @@ await sleep(100)
 await nav('记分')
 await page.evaluate(() => document.querySelectorAll('.big-btn')[1].click())
 await sleep(200)
-check('关闭后记分不再弹出抽屉', (await sheetOpen()) === false)
+check('打开开关后记分弹出抽屉', (await sheetOpen()) === true)
+await page.evaluate(() => {
+  ;[...document.querySelectorAll('.sheet .chip')].find((e) => e.textContent.trim() === '完成')?.click()
+})
+await sleep(150)
+// 撤销刚才这一分，恢复到本节开始前的比分
+await page.evaluate(() => {
+  const b = [...document.querySelectorAll('.sb-undo')].find((e) => e.textContent.includes('撤销一分'))
+  b?.click()
+})
+await sleep(200)
+await nav('更多')
+await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.switch-row')]
+  rows.find((e) => e.textContent.includes('自动弹出'))?.querySelector('input')?.click()
+})
+await sleep(100)
+await nav('记分')
+await page.evaluate(() => document.querySelectorAll('.big-btn')[1].click())
+await sleep(200)
+check('默认记分不弹出抽屉', (await sheetOpen()) === false)
 const pts = await page.evaluate(() =>
   [...document.querySelectorAll('.sb-row .v-points')].map((e) => e.textContent.trim())
 )
 const ptsAfter = await page.evaluate(() =>
   JSON.parse(localStorage.getItem('tennis-referee-v1')).state.data.log.length
 )
-check('关闭后记分只加一分', ptsAfter === ptsBefore + 1, `${ptsBefore} -> ${ptsAfter}`)
+check('本节净加一分', ptsAfter === ptsBefore + 1, `${ptsBefore} -> ${ptsAfter}`)
 check('记分后比分正确（B 得分 15-30）', pts[0] === '30' && pts[1] === '15', pts.join('-'))
+
+console.log('▶ 标记上一分：一发与擦网可反向修改')
+const clickMarkChip = async (text) => {
+  const ok = await page.evaluate((text) => {
+    const b = [...document.querySelectorAll('.chips-rows .chip')].find((e) => e.textContent.trim() === text)
+    if (!b || b.disabled) return false
+    b.click()
+    return true
+  }, text)
+  await sleep(150)
+  return ok
+}
+const lastPt = () =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem('tennis-referee-v1')).state.data.log.slice(-1)[0]
+  )
+const chipsTargetText = () => page.evaluate(() => document.querySelector('.chips-target')?.textContent ?? '')
+const chipButton = (text) =>
+  page.evaluate(
+    (text) =>
+      [...document.querySelectorAll('.chips-rows .chip')].find((e) => e.textContent.trim() === text)
+        ? { exists: true, disabled: [...document.querySelectorAll('.chips-rows .chip')].find((e) => e.textContent.trim() === text).disabled }
+        : { exists: false, disabled: false },
+    text
+  )
+check('点「一发失误」标记上一分', await clickMarkChip('一发失误'))
+let lp = await lastPt()
+check(
+  '一发失误写入并可切换为「一发进球」',
+  lp.firstServeIn === false && (await chipButton('一发进球')).exists && (await chipsTargetText()).includes('一发失误'),
+  JSON.stringify(lp)
+)
+check('再点「一发进球」取消一发失误', await clickMarkChip('一发进球'))
+lp = await lastPt()
+check('取消后一发进球且标记行不再显示一发失误', lp.firstServeIn === true && !(await chipsTargetText()).includes('一发失误'))
+check('擦网 +1 两次', (await clickMarkChip('擦网 +1')) && (await clickMarkChip('擦网 +1')))
+lp = await lastPt()
+check('擦网次数为 2 且显示在标记行', lp.lets === 2 && (await chipsTargetText()).includes('擦网×2'), JSON.stringify(lp))
+check('擦网 -1 减到 1', await clickMarkChip('擦网 -1'))
+lp = await lastPt()
+check('擦网 -1 生效', lp.lets === 1, JSON.stringify(lp))
+check('擦网清零', await clickMarkChip('擦网清零'))
+lp = await lastPt()
+check(
+  '擦网清零后 -1 与清零按钮禁用',
+  lp.lets === 0 && (await chipButton('擦网 -1')).disabled === true && (await chipButton('擦网清零')).disabled === true,
+  JSON.stringify(lp)
+)
+check('点 ACE 标记发球方上一分', await clickMarkChip('ACE'))
+lp = await lastPt()
+check('ACE 写入', lp.endType === 'ace' && lp.firstServeIn === true, JSON.stringify(lp))
+check('ACE 后点「一发失误」会撤掉 ACE 结束方式', await clickMarkChip('一发失误'))
+lp = await lastPt()
+check('ACE 被撤掉且记为一发失误', lp.endType === 'unknown' && lp.firstServeIn === false, JSON.stringify(lp))
+await clickMarkChip('一发进球')
+lp = await lastPt()
+check('恢复一发进球与未标记，状态还原', lp.firstServeIn === true && lp.endType === 'unknown' && lp.lets === 0, JSON.stringify(lp))
 
 console.log('▶ 历史页：逐分比分 + 修改任意一分')
 await nav('历史')
@@ -377,6 +469,41 @@ const gamesMetric = await page.evaluate(() => {
   return m ? [m.querySelector('.v0').textContent.trim(), m.querySelector('.v1').textContent.trim()] : null
 })
 check('局数显示 1 / 0', gamesMetric && gamesMetric[0] === '1' && gamesMetric[1] === '0', String(gamesMetric))
+const teamLegend = await page.evaluate(() => {
+  const teams = [...document.querySelectorAll('.stats-team')]
+  return teams.map((e) => ({
+    tag: e.tagName,
+    dot: !!e.querySelector('.stats-dot'),
+    dotBg: e.querySelector('.stats-dot') ? getComputedStyle(e.querySelector('.stats-dot')).backgroundColor : null,
+  }))
+})
+check(
+  '统计页队名是色点图例（非按钮、无边框胶囊）',
+  teamLegend.length === 2 && teamLegend.every((x) => x.tag === 'SPAN' && x.dot && !!x.dotBg),
+  JSON.stringify(teamLegend)
+)
+// 主次层级：总得分领先方带 .lead；百分比卡有细进度条；无数据方不显示条
+const hierarchy = await page.evaluate(() => {
+  const find = (label) =>
+    [...document.querySelectorAll('.metric')].find((m) => m.querySelector('.metric-label')?.textContent.trim() === label)
+  const pts = find('总得分')
+  const firstIn = find('一发成功率')
+  return {
+    ptsLead: pts ? pts.querySelector('.v0').classList.contains('lead') : null,
+    bars: firstIn ? firstIn.querySelectorAll('.metric-bar').length : null,
+    equalNoLead: (() => {
+      const m = find('非受迫失误')
+      return m
+        ? !m.querySelector('.v0').classList.contains('lead') && !m.querySelector('.v1').classList.contains('lead')
+        : null
+    })(),
+  }
+})
+check(
+  '指标有主次：领先方高亮、百分比卡带进度条',
+  hierarchy.ptsLead === true && hierarchy.bars === 2 && hierarchy.equalNoLead === true,
+  JSON.stringify(hierarchy)
+)
 
 console.log('▶ 更多页：开赛后改赛制')
 await nav('更多')
@@ -396,6 +523,24 @@ const alertText = await textOf('.alertbar')
 check('提示条显示比赛结束与退赛', !!alertText && alertText.includes('比赛结束') && alertText.includes('退赛'), alertText ?? '')
 const disabled = await page.evaluate(() => document.querySelectorAll('.big-btn')[0].disabled)
 check('提前结束后不能继续记分', disabled === true)
+const undoEndLabel = await page.evaluate(() => [...document.querySelectorAll('.sb-top .sb-undo')].pop()?.textContent.trim() ?? '')
+check('退赛后顶部按钮显示「撤销结束」', undoEndLabel === '撤销结束', undoEndLabel)
+await page.evaluate(() => [...document.querySelectorAll('.sb-top .sb-undo')].pop()?.click())
+await sleep(300)
+const undoAfterEnd = await page.evaluate(() => ({
+  label: [...document.querySelectorAll('.sb-top .sb-undo')].pop()?.textContent.trim() ?? '',
+  disabled: document.querySelectorAll('.big-btn')[0].disabled,
+}))
+check(
+  '点顶部「撤销结束」取消提前结束并恢复「撤销一分」',
+  undoAfterEnd.label === '撤销一分' && undoAfterEnd.disabled === false,
+  JSON.stringify(undoAfterEnd)
+)
+// 重新登记退赛，验证更多页的取消入口
+await nav('更多')
+await clickText('对手退赛', '.more-page .seg button')
+await clickText('登记提前结束')
+await nav('记分')
 await nav('更多')
 await clickText('取消提前结束，继续比赛')
 await nav('记分')
@@ -440,9 +585,13 @@ const keptNames = await page.evaluate(() =>
 check('保留选手数据（改名后的名字被沿用）', keptNames[0] === '林夏' && keptNames[1] === '张伟', keptNames.join(','))
 const keptAvatars = await page.evaluate(() => document.querySelectorAll('.player-editor .ap-img').length)
 check('保留选手头像（与上一场比赛一致）', keptAvatars >= 0, String(keptAvatars))
-// 保存一个预设赛制
+// 保存一个预设赛制（预设区默认折叠：先展开 → 再展开「存为预设」输入行）
 await clickText('上一步')
 await sleep(300)
+await clickText('预设赛制', '.fold-toggle')
+await sleep(200)
+await clickText('把当前赛制存为预设')
+await sleep(200)
 await page.evaluate(() => {
   const el = document.querySelector('.preset-save input')
   const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
@@ -468,6 +617,8 @@ await clickText('下一步')
 await sleep(300)
 await clickText('下一步')
 await sleep(300)
+const summaryText = await page.evaluate(() => document.querySelector('.format-summary-text')?.textContent.trim() ?? '')
+check('开赛步显示赛制摘要', summaryText.includes('单打') && summaryText.includes('盘') && summaryText.includes('局'), summaryText)
 await clickText('开始比赛')
 await page.waitForSelector('.big-btn', { timeout: 5000 }).catch(() => {})
 await sleep(600)
@@ -524,20 +675,25 @@ if (await sheetOpen()) await clickText('完成')
 await sleep(400)
 await nav('更多')
 await page.evaluate((txt) => {
-  const el = document.querySelectorAll('.more-page .textarea')[1]
-  el.value = txt
+  const el = [...document.querySelectorAll('.more-page .textarea')].find((e) => e.placeholder.includes('粘贴') || e.placeholder.toLowerCase().includes('paste'))
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, txt)
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }, '{"version":1}')
+await sleep(300) // Vue 异步更新 disabled
 await clickText('导入并恢复')
 const badToast = await textOf('.toast')
 check('格式错误的数据被拒绝并说明原因', !!badToast && !badToast.includes('导入成功'), badToast ?? '')
+await clickText('查看 JSON')
 const exported = await page.evaluate(() => document.querySelector('#export-ta').value)
 const tmpFile = path.join(os.tmpdir(), 'tennis-features-import.json')
 fs.writeFileSync(tmpFile, exported, 'utf8')
 const fileInput = await page.$('.file-input')
 await fileInput.uploadFile(tmpFile)
 await sleep(300)
-const loaded = await page.evaluate(() => document.querySelectorAll('.more-page .textarea')[1].value.length)
+const loaded = await page.evaluate(() => {
+  const el = [...document.querySelectorAll('.more-page .textarea')].find((e) => e.placeholder.includes('粘贴') || e.placeholder.toLowerCase().includes('paste'))
+  return el.value.length
+})
 check('选择文件后内容填入文本框', loaded > 100, String(loaded))
 await clickText('导入并恢复')
 const okToast = await textOf('.toast')
@@ -559,16 +715,19 @@ check('刷新后头像仍在（导入数据未带头像，为 0 张）', sbImgs 
 await nav('更多')
 // 无头像的删除流程跳过（当前比赛本来就没有头像），直接验证非法头像导入被丢弃
 await nav('更多')
+const exportTa0 = await page.$('#export-ta')
+if (!exportTa0) await clickText('查看 JSON') // 已展开则不重复点（重复点会收起）
 const raw = await page.evaluate(() => document.querySelector('#export-ta').value)
 const bad = JSON.parse(raw)
 bad.players[0].avatar = 'javascript:alert(1)'
 // 合法头像（纯色 JPEG）的 base64 里本来就可能有很长的连续 A，所以超限头像里放一个固定标记来识别
 bad.players[1].avatar = 'data:image/jpeg;base64,' + 'A'.repeat(100) + 'ZmFrZQ' + 'B'.repeat(299900)
 await page.evaluate((txt) => {
-  const el = document.querySelectorAll('.more-page .textarea')[1]
-  el.value = txt
+  const el = [...document.querySelectorAll('.more-page .textarea')].find((e) => e.placeholder.includes('粘贴') || e.placeholder.toLowerCase().includes('paste'))
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(el, txt)
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }, JSON.stringify(bad))
+await sleep(300)
 await clickText('导入并恢复')
 await sleep(1200)
 const afterBad = await page.evaluate(() => ({
@@ -800,6 +959,23 @@ await page.evaluate(() => {
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(500)
 check('悬浮球出现在比赛页', await page.$('.fab-btn'))
+// 收起时只有 VISIBLE_PEEK 宽露在屏幕边缘，点击需点露出的部分
+const VISIBLE_PEEK = 18
+async function tapFab() {
+  const box = await (await page.$('.fab-btn')).boundingBox()
+  const vw = await page.evaluate(() => window.innerWidth)
+  const cx =
+    box.x < 0 ? box.x + box.width - VISIBLE_PEEK / 2 : box.x + box.width > vw ? vw - VISIBLE_PEEK / 2 : box.x + box.width / 2
+  await page.mouse.click(cx, box.y + box.height / 2)
+}
+const defaultFabBox = await (await page.$('.fab-btn')).boundingBox()
+const defaultVw = await page.evaluate(() => window.innerWidth)
+const defaultPeek = defaultVw - defaultFabBox.x
+check(
+  '悬浮球默认贴边收起，不遮挡内容',
+  defaultPeek > 0 && defaultPeek <= VISIBLE_PEEK + 1,
+  `peek=${defaultPeek}`
+)
 // 更多页入口打开同一个抽屉
 const tabsAll = await page.$$('.navtab')
 await tabsAll[3].click()
@@ -810,16 +986,16 @@ check('更多页「支持作者」入口打开抽屉', await page.$('.support-sh
 await page.click('.support-sheet .sheet-actions .btn:not(.ghost)') // 先关抽屉，避免挡住悬浮球
 await sleep(200)
 // 悬浮球菜单第一项文案为「鼓励一下」
-await page.click('.fab-btn')
+await tapFab()
 await sleep(300)
 const fabChargeText = await page.$eval('.fab-item', (el) => el.textContent.trim())
 check('悬浮球菜单第一项为「鼓励一下」', fabChargeText.includes('鼓励一下'), fabChargeText)
 const fabTexts = await page.$$eval('.fab-item', (els) => els.map((e) => e.textContent.trim()))
 check('悬浮球菜单含「作者官网」入口', fabTexts.some((s) => s.includes('作者官网')), fabTexts.join('|'))
-await page.click('.fab-btn') // 关菜单
+await tapFab() // 关菜单（自动收回边缘）
 await sleep(200)
 // 悬浮球菜单：主题切换
-await page.click('.fab-btn')
+await tapFab()
 await sleep(300)
 check('悬浮球菜单打开', await page.$('.fab-menu'))
 const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme)
@@ -827,21 +1003,25 @@ await (await page.$$('.fab-item'))[1].click() // 亮暗切换
 await sleep(300)
 const themeAfter = await page.evaluate(() => document.documentElement.dataset.theme)
 check('悬浮球切换主题', themeBefore !== themeAfter, `${themeBefore} → ${themeAfter}`)
-await page.click('.fab-btn') // 关菜单（第二次点按）
-await sleep(200)
-// 拖到左边缘 → 收起
+// 切主题后菜单自动关闭并收回边缘；从露出的边缘把球拖到左边缘 → 收起
 const fabBox = await (await page.$('.fab-btn')).boundingBox()
-await page.mouse.move(fabBox.x + fabBox.width / 2, fabBox.y + fabBox.height / 2)
+const vwFab = await page.evaluate(() => window.innerWidth)
+const grabX = fabBox.x + fabBox.width > vwFab ? vwFab - VISIBLE_PEEK / 2 : fabBox.x + fabBox.width / 2
+await page.mouse.move(grabX, fabBox.y + fabBox.height / 2)
 await page.mouse.down()
 await page.mouse.move(4, fabBox.y + fabBox.height / 2, { steps: 12 })
 await page.mouse.up()
 await sleep(400)
 const dockedBox = await (await page.$('.fab-btn')).boundingBox()
-check('悬浮球吸附左边缘', dockedBox.x <= 12, `x=${dockedBox.x}`)
+check('悬浮球吸附左边缘并收起', dockedBox.x <= 12 && dockedBox.x + dockedBox.width <= VISIBLE_PEEK + 1, `x=${dockedBox.x}`)
 await page.reload({ waitUntil: 'networkidle0' })
 await sleep(400)
 const fabState = await page.evaluate(() => JSON.parse(localStorage.getItem('tennis-referee-fab-v1') || 'null'))
-check('悬浮球位置持久化（side=left, docked=true）', !!fabState && fabState.side === 'left' && fabState.docked === true, JSON.stringify(fabState))
+check(
+  '悬浮球位置持久化（side=left, docked=true）',
+  !!fabState && fabState.side === 'left' && fabState.docked === true && typeof fabState.yRatio === 'number',
+  JSON.stringify(fabState)
+)
 check('刷新后悬浮球仍收起在左边缘', (await (await page.$('.fab-btn')).boundingBox()).x <= 12)
 // 切回中文 + 清理悬浮球状态，避免影响后续（本节在最后，无后续）
 await page.evaluate(() => localStorage.removeItem('tennis-referee-fab-v1'))

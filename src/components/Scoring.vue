@@ -321,9 +321,10 @@ function winnerName(w: 0 | 1): string {
       <button
         class="sb-undo"
         :disabled="!lastPoint && !data.ended"
+        :title="data.ended ? t('more.undoEarly') : t('scoring.undo')"
         @click="store.undo(); sheet = null"
       >
-        {{ t('scoring.undo') }}
+        {{ data.ended ? t('scoring.undoEnd') : t('scoring.undo') }}
       </button>
     </header>
 
@@ -386,6 +387,7 @@ function winnerName(w: 0 | 1): string {
               <span
                 v-else
                 class="sb-name-text"
+                :class="{ locked: d.matchOver }"
                 :title="d.matchOver ? '' : t('scoring.tapName')"
                 @click="!d.matchOver && startNameEdit(row.members[0].idx)"
               >{{ row.name }}</span>
@@ -404,6 +406,7 @@ function winnerName(w: 0 | 1): string {
                 <span
                   v-else
                   class="sb-name-text"
+                  :class="{ locked: d.matchOver }"
                   :title="d.matchOver ? '' : t('scoring.tapName')"
                   @click="!d.matchOver && startNameEdit(m.idx)"
                 >{{ m.name }}</span>
@@ -420,9 +423,11 @@ function winnerName(w: 0 | 1): string {
       </div>
       <div class="sb-foot">
         <span class="sb-call">
-          {{ scoreCallText(d, data.config.noAd, serverName, callLabels()) }} ·
-          {{ d.serveSide === 'deuce' ? t('scoring.deuceCourt') : t('scoring.adCourt')
-          }}{{ t('scoring.sideNote', { side: serverLeft ? t('scoring.left') : t('scoring.right') }) }}
+          <span class="sb-call-main">{{ scoreCallText(d, data.config.noAd, serverName, callLabels()) }}</span>
+          <span class="sb-call-side">
+            {{ d.serveSide === 'deuce' ? t('scoring.deuceCourt') : t('scoring.adCourt')
+            }}{{ t('scoring.sideNote', { side: serverLeft ? t('scoring.left') : t('scoring.right') }) }}
+          </span>
         </span>
         <span v-if="setDetail" class="sb-sets-detail">{{ setDetail }}</span>
       </div>
@@ -435,6 +440,26 @@ function winnerName(w: 0 | 1): string {
         <div class="alertbar" :class="alert.kind">
           <span class="alert-dot"></span>
           <span class="alert-text">{{ alert.text }}</span>
+          <span v-if="d.matchOver || paused" class="alert-actions">
+            <button
+              v-if="d.matchOver"
+              type="button"
+              class="alert-btn"
+              @click="store.setPage('stats')"
+            >{{ t('scoring.overViewStats') }}</button>
+            <button
+              v-if="d.matchOver"
+              type="button"
+              class="alert-btn"
+              @click="store.setPage('more')"
+            >{{ t('scoring.overNewMatch') }}</button>
+            <button
+              v-if="paused && !d.matchOver"
+              type="button"
+              class="alert-btn"
+              @click="store.resumeClock()"
+            >{{ t('scoring.resumeShort') }}</button>
+          </span>
         </div>
       </div>
 
@@ -489,7 +514,7 @@ function winnerName(w: 0 | 1): string {
               {{ endChipLabel(c) }}
             </button>
           </div>
-          <div class="chip-row">
+          <div class="chip-row cols-2">
             <button
               v-for="c in END_CHIPS.slice(4, 6)"
               :key="c"
@@ -500,19 +525,36 @@ function winnerName(w: 0 | 1): string {
             >
               {{ endChipLabel(c) }}
             </button>
+          </div>
+          <div class="chip-row">
             <button
               class="chip action"
-              :disabled="!lastPoint || lastPoint.firstServeIn === false"
-              @click="store.updateLastPoint({ firstServeIn: false })"
+              :class="{ on: !!lastPoint && !lastPoint.firstServeIn }"
+              :disabled="!lastPoint"
+              @click="lastPoint && store.updateLastPoint({ firstServeIn: !lastPoint.firstServeIn })"
             >
-              {{ t('scoring.firstServeFault') }}
+              {{ !lastPoint || lastPoint.firstServeIn ? t('scoring.firstServeFault') : t('scoring.firstServeIn') }}
             </button>
             <button
               class="chip action"
               :disabled="!lastPoint"
-              @click="store.updateLastPoint({ lets: (lastPoint?.lets ?? 0) + 1 })"
+              @click="lastPoint && store.updateLastPoint({ lets: (lastPoint.lets ?? 0) + 1 })"
             >
               {{ t('scoring.letPlus') }}
+            </button>
+            <button
+              class="chip action"
+              :disabled="!lastPoint || lastPoint.lets === 0"
+              @click="lastPoint && store.updateLastPoint({ lets: Math.max(0, (lastPoint.lets ?? 0) - 1) })"
+            >
+              {{ t('scoring.letMinus') }}
+            </button>
+            <button
+              class="chip action"
+              :disabled="!lastPoint || lastPoint.lets === 0"
+              @click="lastPoint && store.updateLastPoint({ lets: 0 })"
+            >
+              {{ t('history.clearLets') }}
             </button>
           </div>
           <div class="chips-hint">{{ t('scoring.chipsHint2') }}</div>
@@ -581,6 +623,20 @@ function winnerName(w: 0 | 1): string {
             <button class="chip action" @click="store.updateLastPoint({ lets: lastPoint.lets + 1 })">
               {{ t('supp.letPlus', { n: lastPoint.lets }) }}
             </button>
+            <button
+              class="chip action"
+              :disabled="lastPoint.lets === 0"
+              @click="store.updateLastPoint({ lets: Math.max(0, lastPoint.lets - 1) })"
+            >
+              {{ t('scoring.letMinus') }}
+            </button>
+            <button
+              class="chip action"
+              :disabled="lastPoint.lets === 0"
+              @click="store.updateLastPoint({ lets: 0 })"
+            >
+              {{ t('history.clearLets') }}
+            </button>
           </div>
           <div class="sheet-label">{{ t('supp.fix') }}</div>
           <div class="sheet-row">
@@ -615,6 +671,20 @@ function winnerName(w: 0 | 1): string {
             </button>
             <button class="chip action" @click="setDraft({ lets: draft.lets + 1 })">
               {{ t('supp.letPlus', { n: draft.lets }) }}
+            </button>
+            <button
+              class="chip action"
+              :disabled="draft.lets === 0"
+              @click="setDraft({ lets: Math.max(0, draft.lets - 1) })"
+            >
+              {{ t('scoring.letMinus') }}
+            </button>
+            <button
+              class="chip action"
+              :disabled="draft.lets === 0"
+              @click="setDraft({ lets: 0 })"
+            >
+              {{ t('history.clearLets') }}
             </button>
           </div>
           <div v-if="!draft.firstServeIn" class="sheet-row">

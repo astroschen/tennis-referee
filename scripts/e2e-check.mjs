@@ -155,6 +155,15 @@ if (sbRows !== 2) errors.push('记分牌行数异常')
 await shot('05-scoring-initial')
 
 console.log('▶ 记一分 + 补标记面板')
+// 补标记抽屉默认不自动弹出（可在更多页打开）；本节测抽屉本身，先切到更多页打开开关
+await clickText('更多', '.navtab')
+await sleep(150)
+await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.switch-row')]
+  rows.find((e) => e.textContent.includes('自动弹出'))?.querySelector('input')?.click()
+})
+await clickText('记分', '.navtab')
+await sleep(150)
 await page.evaluate(() => {
   const btns = [...document.querySelectorAll('.big-btn')]
   btns[0].click()
@@ -244,6 +253,7 @@ await shot('10-history')
 console.log('▶ 更多页（导出/导入/设置）')
 await clickText('更多', '.navtab')
 await sleep(400)
+await clickText('查看 JSON')
 await assertVisible('.textarea', '导出文本域')
 const exportText = await page.evaluate(() => document.querySelector('#export-ta').value)
 let parsed = null
@@ -276,7 +286,7 @@ await sleep(300)
 
 console.log('▶ 导入往返校验')
 const importOk = await page.evaluate((txt) => {
-  const ta = document.querySelectorAll('.textarea')[1]
+  const ta = [...document.querySelectorAll('.textarea')].find((e) => e.placeholder.includes('粘贴') || e.placeholder.toLowerCase().includes('paste'))
   const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
   setter.call(ta, txt)
   ta.dispatchEvent(new Event('input', { bubbles: true }))

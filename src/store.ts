@@ -320,7 +320,7 @@ function loadPersisted(): Persisted {
     uiMode: 'quick',
     speechOn: false,
     theme: 'light',
-    autoSheet: true,
+    autoSheet: false,
     lang: 'zh',
     archive: [],
     pureMode: false,
@@ -365,9 +365,9 @@ function loadPersisted(): Persisted {
       data,
       uiMode: state.uiMode === 'detailed' ? 'detailed' : 'quick',
       speechOn: !!state.speechOn,
-      // 默认浅色；已有用户保存的主题照旧保留
+      // 默认浅色、默认不自动弹抽屉；已有用户保存的偏好照旧保留
       theme: state.theme === 'dark' ? 'dark' : 'light',
-      autoSheet: state.autoSheet !== false,
+      autoSheet: state.autoSheet === true,
       lang: state.lang === 'en' ? 'en' : 'zh',
       archive: archive.slice(0, ARCHIVE_LIMIT),
       pureMode: !!state.pureMode,
@@ -492,6 +492,11 @@ export const useStore = defineStore('tennis-referee', () => {
     if (idx < 0) return
     const log = [...cur.log]
     const next = { ...log[idx], ...patch }
+    // 单独切换一发/二发时，若与已标结束方式冲突则先撤掉结束方式（ACE 必须一发、双误必须一发失误）
+    if (patch.endType === undefined) {
+      if (patch.firstServeIn === false && next.endType === 'ace') next.endType = 'unknown'
+      if (patch.firstServeIn === true && next.endType === 'double_fault') next.endType = 'unknown'
+    }
     next.endType = sanitizeEndType(next.endType, next.winner === next.server)
     if (next.endType === 'double_fault') next.firstServeIn = false
     if (next.endType === 'ace') next.firstServeIn = true

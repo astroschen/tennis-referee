@@ -467,6 +467,8 @@ button {
 }
 
 .sb-mode {
+  white-space: nowrap;
+  flex-shrink: 0;
   background: var(--accent);
   color: #1c1405;
   font-size: 12px;
@@ -492,6 +494,8 @@ button {
 }
 
 .sb-undo {
+  white-space: nowrap;
+  flex-shrink: 0;
   background: var(--surface2);
   border: 1px solid var(--border-strong);
   color: var(--muted);
@@ -519,7 +523,9 @@ button {
 .sb-cols,
 .sb-row {
   display: grid;
-  grid-template-columns: 40px 1fr 40px 48px 68px;
+  /* 首列 auto：单打一个头像 36px，双打头像组约 53px，互不挤压名字；
+     数值三列 26/26/40 足够放下两位数，其余宽度全给名字列 */
+  grid-template-columns: auto 1fr 26px 26px 40px;
   gap: 10px;
   align-items: center;
 }
@@ -637,9 +643,21 @@ button {
 }
 
 .sb-call {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sb-call-main {
   color: var(--accent);
   font-size: 13px;
   font-weight: 600;
+}
+
+.sb-call-side {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .sb-sets-detail {
@@ -715,6 +733,35 @@ button {
 
 .alertbar.ok .alert-dot {
   background: var(--ok);
+}
+
+/* 提示条右侧的动作按钮：比赛结束（查看统计 / 新比赛）与暂停（继续） */
+.alertbar {
+  flex-wrap: wrap;
+}
+
+.alert-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.alert-btn {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.alert-btn:active {
+  opacity: 0.7;
 }
 
 /* ============ 得分大按钮 ============ */
@@ -798,6 +845,10 @@ button {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 6px;
+}
+
+.chip-row.cols-2 {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 .chip-row .chip.action {
@@ -942,12 +993,24 @@ button {
 }
 
 .stats-team {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   text-align: center;
-  border: 1px solid;
-  border-radius: 12px;
-  padding: 7px;
+  padding: 4px 0;
   font-weight: 600;
   font-size: 14px;
+  color: var(--text);
+  min-width: 0;
+}
+/* 色点图例（非按钮）：颜色跟选手队色 */
+.stats-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dot);
 }
 
 .metrics-grid {
@@ -1055,6 +1118,31 @@ button {
   border-color: var(--border-strong);
   border-left-color: var(--hc);
   background: var(--surface2);
+}
+
+/* #15 纯净模式：条目为只读 div，去掉可点样式 */
+.history-item.plain {
+  cursor: default;
+}
+.history-item.plain:active {
+  border-color: var(--border);
+  border-left-color: var(--hc);
+  background: var(--surface);
+}
+
+/* #14 按局分组的粘性组标题 */
+.hi-group-title {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 10px 0 6px;
+  padding: 6px 10px;
+  background: var(--bg);
+  border-radius: 8px;
+  color: var(--hint);
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
 }
 
 .hi-top {
@@ -1477,18 +1565,45 @@ button {
 
 /* 记分牌：头像可点（比赛中改头像 / 颜色） */
 .sb-avatar-btn {
+  position: relative;
   border: none;
   padding: 0;
   cursor: pointer;
+}
+
+/* 头像右下角的铅笔小标：提示头像 / 颜色可点开编辑 */
+.sb-avatar-btn::after {
+  content: '✎';
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #1c1405;
+  font-size: 8px;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.sb-avatar-group .sb-avatar-btn::after {
+  right: -2px;
+  bottom: -2px;
 }
 
 .sb-avatar-btn:disabled {
   cursor: default;
 }
 
+.sb-avatar-btn:disabled::after {
+  display: none;
+}
+
 .sb-avatar-group {
   display: inline-flex;
-  gap: 4px;
+  gap: 0;
   flex-shrink: 0;
 }
 
@@ -1498,11 +1613,32 @@ button {
   font-size: 12px;
 }
 
+/* 双打两个头像略微重叠，省出名字空间；重叠时只有一个铅笔角标（后一个） */
+.sb-avatar-group .sb-avatar + .sb-avatar {
+  margin-left: -7px;
+}
+
+.sb-avatar-group .sb-avatar + .sb-avatar::after {
+  right: -2px;
+}
+
 /* 记分牌：名字可点改名字 */
+/* 虚线底纹提示名字可点按修改；比赛结束后（locked）去掉 */
 .sb-name-text {
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-decoration: underline dotted var(--hint);
+  text-underline-offset: 3px;
+}
+
+.sb-name-text:hover {
+  text-decoration-color: var(--accent);
+}
+
+.sb-name-text.locked {
+  cursor: default;
+  text-decoration: none;
 }
 
 .sb-name-sep {
@@ -1854,4 +1990,108 @@ button.ap-preview {
 /* 充电抽屉底部：关闭在左，「作者的信」靠右 */
 .support-sheet .sheet-actions {
   justify-content: space-between;
+}
+
+/* 赛前设置第一步：折叠区（更多规则 / 预设赛制） */
+.fold-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 10px 2px;
+  cursor: pointer;
+  text-align: left;
+}
+.fold-arrow {
+  display: inline-block;
+  transition: transform 0.15s ease;
+  color: var(--hint);
+  font-size: 11px;
+}
+.fold-arrow.open {
+  transform: rotate(90deg);
+}
+.fold-summary {
+  margin-left: auto;
+  color: var(--hint);
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+/* 选手编辑卡：头像操作提示 */
+.avatar-hint {
+  margin: -4px 0 8px;
+  font-size: 12px;
+}
+
+/* 选手编辑卡：头像与名字输入同一行 */
+.avatar-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.avatar-name-row .name-input {
+  flex: 1;
+  min-width: 0;
+}
+.avatar-hint {
+  margin: 2px 0 8px;
+  font-size: 12px;
+}
+
+/* 开赛步：赛制摘要 */
+.format-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+}
+.format-summary-label {
+  font-size: 12px;
+  color: var(--hint);
+}
+.format-summary-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  line-height: 1.5;
+}
+
+/* 统计页：更优方高亮 + 百分比细进度条 */
+.metric-vals .lead {
+  color: var(--ok);
+}
+/* 越低越好的指标（双误/失误）用琥珀提示，避免绿色误读为"好" */
+.metric-vals .lead.lead-lower {
+  color: var(--accent);
+}
+.metric-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+.metric-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface3);
+  overflow: hidden;
+}
+.metric-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.2s ease;
 }

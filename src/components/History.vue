@@ -28,6 +28,29 @@ const items = computed(() =>
     .reverse()
 )
 
+// 按局分组（组间也从新到旧），组名做粘性标题，长比赛可快速定位
+interface GameGroup {
+  key: string
+  set: number
+  game: number
+  entries: { p: (typeof data.value.log)[number]; snap: Snap | undefined }[]
+}
+const groups = computed<GameGroup[]>(() => {
+  const out: GameGroup[] = []
+  const byKey = new Map<string, GameGroup>()
+  for (const e of items.value) {
+    const key = `${e.p.set}-${e.p.game}`
+    let g = byKey.get(key)
+    if (!g) {
+      g = { key, set: e.p.set + 1, game: e.p.game + 1, entries: [] }
+      byKey.set(key, g)
+      out.push(g)
+    }
+    g.entries.push(e)
+  }
+  return out
+})
+
 const editingSeq = ref<number | null>(null)
 const editing = computed(() => data.value.log.find((p) => p.seq === editingSeq.value) ?? null)
 
@@ -75,14 +98,17 @@ function hasPointScore(snap: Snap | undefined): boolean {
       </span>
     </div>
     <div class="history-list">
-      <button
-        v-for="{ p, snap } in items"
-        :key="p.seq"
-        class="history-item"
-        :class="{ 'winner-0': p.winner === 0, 'winner-1': p.winner === 1 }"
-        :style="{ '--hc': p.winner === 0 ? c1.main : c2.main }"
-        @click="store.pureMode ? null : (editingSeq = p.seq)"
-      >
+      <template v-for="g in groups" :key="g.key">
+        <div class="hi-group-title">{{ t('history.gameHeading', { set: g.set, game: g.game }) }}</div>
+        <component
+          v-for="{ p, snap } in g.entries"
+          :key="p.seq"
+          :is="store.pureMode ? 'div' : 'button'"
+          class="history-item"
+          :class="{ 'winner-0': p.winner === 0, 'winner-1': p.winner === 1, plain: store.pureMode }"
+          :style="{ '--hc': p.winner === 0 ? c1.main : c2.main }"
+          @click="store.pureMode ? null : (editingSeq = p.seq)"
+        >
         <span class="hi-top">
           <span class="hi-seq">#{{ p.seq }}</span>
           <span class="hi-game">{{ t('history.setGame', { set: p.set + 1, game: p.game + 1 }) }}</span>
@@ -112,7 +138,8 @@ function hasPointScore(snap: Snap | undefined): boolean {
           <span>{{ t('scoring.colGames') }} {{ snap?.games[0] ?? 0 }}-{{ snap?.games[1] ?? 0 }}</span>
           <span v-if="snap?.inTiebreak" class="hi-tb-badge">{{ t('history.tiebreakTag') }}</span>
         </span>
-      </button>
+        </component>
+      </template>
     </div>
     <div v-if="d.matchOver" class="hint" style="margin-top: 12px">
       {{ t('history.matchOver', { name: winnerName(d.matchWinner as 0 | 1) }) }}

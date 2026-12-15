@@ -13,6 +13,10 @@ const doubles = computed(() => data.value.config.mode === 'doubles')
 const importText = ref('')
 const msg = ref<{ ok: boolean; text: string } | null>(null)
 const confirmReset = ref(false)
+// 导出 JSON 默认折叠：textarea 常驻会把页面拉得很长
+const exportOpen = ref(false)
+// 存档删除两步确认（与清空比分一致）
+const deleteConfirmId = ref<string | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
 const exportJson = computed(() =>
@@ -200,8 +204,15 @@ function exportEntry(id: string) {
 }
 
 function removeEntry(id: string) {
+  const a = store.archive.find((x) => x.id === id)
+  if (deleteConfirmId.value !== id) {
+    // 第一步：先进入确认态，按钮变「确认删除」
+    deleteConfirmId.value = id
+    return
+  }
   store.deleteArchived(id)
-  msg.value = { ok: true, text: t('more.archiveDeleted') }
+  deleteConfirmId.value = null
+  msg.value = { ok: true, text: t('more.archiveDeleted', { name: a?.name || '' }) }
 }
 
 function fmtTime(ts: number): string {
@@ -264,14 +275,6 @@ function fmtTime(ts: number): string {
       </label>
       <p v-if="store.pureMode" class="hint">{{ t('more.pureHint') }}</p>
       <p class="hint">{{ t('more.autoHint') }}</p>
-    </div>
-
-    <div class="card">
-      <div class="card-title">{{ t('support.title') }}</div>
-      <p class="hint">{{ t('support.sub') }}</p>
-      <button class="btn primary support-entry" type="button" @click="store.openSupport()">
-        ❤️ {{ t('fab.charge') }}
-      </button>
     </div>
 
     <div class="card">
@@ -410,11 +413,12 @@ function fmtTime(ts: number): string {
 
     <div class="card">
       <div class="card-title">{{ t('more.exportTitle') }}</div>
-      <textarea id="export-ta" class="textarea" readonly :value="exportJson"></textarea>
       <div class="btn-row">
         <button class="btn primary small" @click="copy">{{ t('more.copy') }}</button>
         <button class="btn small" @click="download">{{ t('more.download') }}</button>
+        <button class="btn small ghost" @click="exportOpen = !exportOpen">{{ exportOpen ? t('more.hideJson') : t('more.showJson') }}</button>
       </div>
+      <textarea v-if="exportOpen" id="export-ta" class="textarea" readonly :value="exportJson"></textarea>
     </div>
 
     <div class="card">
@@ -463,7 +467,14 @@ function fmtTime(ts: number): string {
           <div class="archive-actions">
             <button class="btn primary small" @click="restoreEntry(a.id)">{{ t('more.restore') }}</button>
             <button class="btn small" @click="exportEntry(a.id)">{{ t('more.export') }}</button>
-            <button class="btn danger small" @click="removeEntry(a.id)">{{ t('more.delete') }}</button>
+            <button
+              v-if="deleteConfirmId === a.id"
+              class="btn danger small"
+              @click="removeEntry(a.id); deleteConfirmId = null"
+            >
+              {{ t('more.confirmDelete') }}
+            </button>
+            <button v-else class="btn danger small" @click="removeEntry(a.id)">{{ t('more.delete') }}</button>
           </div>
         </div>
       </div>
@@ -495,6 +506,14 @@ function fmtTime(ts: number): string {
         </button>
       </div>
       <p class="hint">{{ t('more.newMatchHint') }}</p>
+    </div>
+
+    <div class="card support-card">
+      <div class="card-title">{{ t('support.title') }}</div>
+      <p class="hint">{{ t('support.sub') }}</p>
+      <button class="btn primary support-entry" type="button" @click="store.openSupport()">
+        ❤️ {{ t('fab.charge') }}
+      </button>
     </div>
 
     <Teleport to="body">

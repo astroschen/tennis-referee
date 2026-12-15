@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useStore } from '../store'
 import { presetSummary, t, teamSideLabel } from '../i18n'
 import type { FormatPreset, MatchConfig, Mode, Player } from '../types'
@@ -36,6 +36,12 @@ const firstServerPlayer = ref<[number, number]>([0, 0])
 const team0Left = ref(true)
 const changeEnds = ref(true)
 const toast = ref('')
+// 折叠区：更多规则 / 预设赛制（保持首屏精简）
+const moreOpen = ref(false)
+const presetsOpen = ref(false)
+const newPresetOpen = ref(false)
+// 长盘没有抢五/抢七/抢十，抢分制决胜规则不适用
+const tbRuleApplies = computed(() => finalSetFormat.value !== 'long')
 
 function currentFormat(): FormatPreset['config'] {
   return {
@@ -50,6 +56,9 @@ function currentFormat(): FormatPreset['config'] {
 }
 
 function applyFormat(f: FormatPreset['config']) {
+  moreOpen.value = false
+  presetsOpen.value = false
+  newPresetOpen.value = false
   mode.value = f.mode
   setsToWin.value = f.setsToWin
   gamesPerSet.value = f.gamesPerSet
@@ -57,6 +66,13 @@ function applyFormat(f: FormatPreset['config']) {
   tbNoAd.value = f.tbNoAd ?? false
   finalSetFormat.value = f.finalSetFormat
   changeEnds.value = f.changeEnds ?? true
+}
+
+function formatSummary(): string {
+  const base = presetSummary(currentFormat())
+  const ad = noAd.value ? t('format.noAdLong') : t('format.adLong')
+  const tb = tbRuleApplies.value ? (tbNoAd.value ? t('format.tbNoAd') : t('format.tbWinBy2')) : ''
+  return [base, ad, tb].filter(Boolean).join(' · ')
 }
 
 function switchMode(m: Mode) {
@@ -188,37 +204,55 @@ function start() {
           <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">{{ t('format.superTb10') }}</button>
           <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">{{ t('format.long2') }}</button>
         </div>
-        <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
-        <div class="seg">
-          <button :class="{ on: !tbNoAd }" @click="tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
-          <button :class="{ on: tbNoAd }" @click="tbNoAd = true">{{ t('format.tbNoAd') }}</button>
-        </div>
-        <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
-        <div class="seg">
-          <button :class="{ on: changeEnds }" @click="changeEnds = true">{{ t('format.changeEndsOn') }}</button>
-          <button :class="{ on: !changeEnds }" @click="changeEnds = false">{{ t('format.changeEndsOff') }}</button>
-        </div>
 
-        <label class="form-label">{{ t('setup.pure') }}</label>
-        <div class="seg">
-          <button :class="{ on: !store.pureMode }" @click="store.setPureMode(false)">{{ t('common.off') }}</button>
-          <button :class="{ on: store.pureMode }" @click="store.setPureMode(true)">{{ t('common.on') }}</button>
-        </div>
-
-        <label class="form-label">{{ t('setup.presetTitle') }}</label>
-        <p class="hint">{{ t('preset.hint') }}</p>
-        <template v-if="store.presets.length">
-          <div v-for="p in store.presets" :key="p.id" class="preset-row">
-            <span class="preset-name">{{ p.name }}</span>
-            <span class="preset-desc">{{ presetSummary(p.config) }}</span>
-            <button class="btn small" @click="applyPreset(p)">{{ t('setup.presetUse') }}</button>
-            <button class="btn small ghost danger" @click="deletePreset(p.id)">{{ t('setup.presetDelete') }}</button>
+        <button class="fold-toggle" type="button" @click="moreOpen = !moreOpen">
+          <span class="fold-arrow" :class="{ open: moreOpen }">▸</span>{{ t('setup.moreRules') }}
+          <span v-if="!moreOpen" class="fold-summary">{{ tbRuleApplies ? presetSummary(currentFormat()) : '' }}</span>
+        </button>
+        <template v-if="moreOpen">
+          <p v-if="!tbRuleApplies" class="hint">{{ t('setup.moreRulesHint') }}</p>
+          <template v-else>
+            <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
+            <div class="seg">
+              <button :class="{ on: !tbNoAd }" @click="tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
+              <button :class="{ on: tbNoAd }" @click="tbNoAd = true">{{ t('format.tbNoAd') }}</button>
+            </div>
+          </template>
+          <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
+          <div class="seg">
+            <button :class="{ on: changeEnds }" @click="changeEnds = true">{{ t('format.changeEndsOn') }}</button>
+            <button :class="{ on: !changeEnds }" @click="changeEnds = false">{{ t('format.changeEndsOff') }}</button>
+          </div>
+          <label class="form-label">{{ t('setup.pure') }}</label>
+          <div class="seg">
+            <button :class="{ on: !store.pureMode }" @click="store.setPureMode(false)">{{ t('common.off') }}</button>
+            <button :class="{ on: store.pureMode }" @click="store.setPureMode(true)">{{ t('common.on') }}</button>
           </div>
         </template>
-        <div class="field-row preset-save">
-          <input class="input" :placeholder="t('setup.presetNamePlaceholder')" v-model="presetName" />
-          <button class="btn small" @click="savePreset">{{ t('setup.presetSave') }}</button>
-        </div>
+
+        <button class="fold-toggle" type="button" @click="presetsOpen = !presetsOpen">
+          <span class="fold-arrow" :class="{ open: presetsOpen }">▸</span>
+          {{ store.presets.length ? t('setup.presetsTitle') : t('setup.presetsShow') }}
+          <span v-if="!presetsOpen && store.presets.length" class="fold-summary">{{ store.presets.length }}</span>
+        </button>
+        <template v-if="presetsOpen">
+          <p class="hint">{{ t('preset.hint') }}</p>
+          <template v-if="store.presets.length">
+            <div v-for="p in store.presets" :key="p.id" class="preset-row">
+              <span class="preset-name">{{ p.name }}</span>
+              <span class="preset-desc">{{ presetSummary(p.config) }}</span>
+              <button class="btn small" @click="applyPreset(p)">{{ t('setup.presetUse') }}</button>
+              <button class="btn small ghost danger" @click="deletePreset(p.id)">{{ t('setup.presetDelete') }}</button>
+            </div>
+          </template>
+          <button v-if="!newPresetOpen" class="btn small ghost" type="button" @click="newPresetOpen = true">
+            {{ t('setup.saveCurrentAsPreset') }}
+          </button>
+          <div v-else class="field-row preset-save">
+            <input class="input" :placeholder="t('setup.presetNamePlaceholder')" v-model="presetName" />
+            <button class="btn small" @click="savePreset">{{ t('setup.presetSave') }}</button>
+          </div>
+        </template>
         <p v-if="toast" class="hint ok">{{ toast }}</p>
       </div>
     </template>
@@ -239,6 +273,10 @@ function start() {
 
     <template v-if="step === 2">
       <div class="card setup-form">
+        <p class="format-summary">
+          <span class="format-summary-label">{{ t('setup.formatSummaryLabel') }}</span>
+          <span class="format-summary-text">{{ formatSummary() }}</span>
+        </p>
         <label class="form-label">{{ t('setup.whoServes') }}</label>
         <div class="seg">
           <button :class="{ on: firstServer === 0 }" @click="firstServer = 0">

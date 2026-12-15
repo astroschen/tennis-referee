@@ -9,12 +9,12 @@ const store = useStore()
 const FAB_KEY = 'tennis-referee-fab-v1'
 type FabPos = { side: 'left' | 'right'; yRatio: number; docked: boolean }
 const FAB_SIZE = 52
-const PEEK = 14 // 收起时露出的宽度
+const PEEK = 18 // 收起时露出的宽度
 
 const side = ref<'left' | 'right'>('right')
-// 默认停在记分牌与球场图之间的空隙，避免压住得分大按钮；用户拖动后记住位置
+// 默认贴边收起，不遮挡记分牌 / 球场内容；用户拖动后记住位置
 const yRatio = ref(0.3) // 球心 y / 视口高
-const docked = ref(false) // 是否收起（贴边半露）
+const docked = ref(true) // 是否收起（贴边半露）
 const menuOpen = ref(false)
 const toast = ref<string | null>(null)
 
@@ -32,7 +32,7 @@ function loadPos() {
     const p = JSON.parse(raw)
     if (p && (p.side === 'left' || p.side === 'right')) {
       side.value = p.side
-      yRatio.value = typeof p.yRatio === 'number' ? Math.min(0.95, Math.max(0.05, p.yRatio)) : 0.72
+      yRatio.value = typeof p.yRatio === 'number' ? Math.min(0.95, Math.max(0.05, p.yRatio)) : 0.3
       docked.value = !!p.docked
     }
   } catch {
@@ -40,6 +40,10 @@ function loadPos() {
   }
 }
 function savePos() {
+  // 用球的当前纵向位置更新比例，刷新后停在同一高度
+  if (window.innerHeight > 0) {
+    yRatio.value = Math.min(0.95, Math.max(0.05, (y.value + FAB_SIZE / 2) / window.innerHeight))
+  }
   try {
     localStorage.setItem(
       FAB_KEY,
@@ -65,7 +69,12 @@ function clampY(centerY: number): number {
   return Math.min(vh - FAB_SIZE - 70, Math.max(70, centerY - FAB_SIZE / 2))
 }
 function placeAt(sideV: 'left' | 'right', centerY: number) {
-  x.value = sideV === 'left' ? 8 : window.innerWidth - FAB_SIZE - 8
+  if (docked.value) {
+    // 收起：大部分滑出屏幕，只在边缘露出一条 PEEK 宽的边
+    x.value = sideV === 'left' ? -(FAB_SIZE - PEEK) : window.innerWidth - PEEK
+  } else {
+    x.value = sideV === 'left' ? 8 : window.innerWidth - FAB_SIZE - 8
+  }
   y.value = clampY(centerY)
 }
 
@@ -79,6 +88,8 @@ let startX = 0
 let startY = 0
 let moved = false
 let menuWasOpen = false
+let dockedOnDown = false
+let dockedBeforeMenu = false
 
 function onDown(e: PointerEvent) {
   if (pid !== -1) return
@@ -87,6 +98,7 @@ function onDown(e: PointerEvent) {
   startY = e.clientY
   moved = false
   menuWasOpen = menuOpen.value
+  dockedOnDown = docked.value
   dragging.value = true
   menuOpen.value = false
   docked.value = false // 拖动 / 点按都先完整露出（从边缘拉出）
@@ -108,7 +120,16 @@ function onUp(e: PointerEvent) {
   dragging.value = false
   if (!moved) {
     // 视为点击：原来菜单开着 → 收起菜单；否则展开菜单
-    menuOpen.value = !menuWasOpen
+    const opening = !menuWasOpen
+    menuOpen.value = opening
+    if (opening) {
+      dockedBeforeMenu = dockedOnDown
+    } else if (dockedBeforeMenu) {
+      // 点按拉出后关闭菜单：自动收回边缘
+      dockedBeforeMenu = false
+      docked.value = true
+      placeAt(side.value, y.value + FAB_SIZE / 2)
+    }
     savePos()
     return
   }
@@ -121,8 +142,18 @@ function onUp(e: PointerEvent) {
   savePos()
 }
 
+function closeMenu() {
+  menuOpen.value = false
+  if (dockedBeforeMenu) {
+    dockedBeforeMenu = false
+    docked.value = true
+    placeAt(side.value, y.value + FAB_SIZE / 2)
+    savePos()
+  }
+}
+
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && menuOpen.value) menuOpen.value = false
+  if (e.key === 'Escape' && menuOpen.value) closeMenu()
 }
 
 onMounted(() => {
@@ -145,22 +176,22 @@ onBeforeUnmount(() => {
 // ---- 菜单动作 ----
 function toggleTheme() {
   store.setTheme(store.theme === 'dark' ? 'light' : 'dark')
-  menuOpen.value = false
+  closeMenu()
 }
 function toggleLang() {
   setLang(getLang() === 'zh' ? 'en' : 'zh')
-  menuOpen.value = false
+  closeMenu()
 }
 function openCharge() {
-  menuOpen.value = false
+  closeMenu()
   store.openSupport()
 }
 function openAuthorSite() {
-  menuOpen.value = false
+  closeMenu()
   window.open('https://astroschen.github.io/', '_blank', 'noopener')
 }
 async function share() {
-  menuOpen.value = false
+  closeMenu()
   const url = window.location.href
   try {
     if (navigator.share) {

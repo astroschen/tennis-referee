@@ -48,14 +48,14 @@ function onKeydown(e: KeyboardEvent) {
     <div class="player-editor-head">
       <span class="team-badge" :class="`t${team}`">{{ teamLabel() }}</span>
     </div>
-    <AvatarPicker
-      :avatar="p.avatar"
-      :name="p.name || '?'"
-      :color="p.color"
-      @change="(v) => emit('change', { avatar: v })"
-      @color-change="(c) => emit('change', { color: c })"
-    />
-    <div class="field-row">
+    <div class="avatar-name-row">
+      <AvatarPicker
+        :avatar="p.avatar"
+        :name="p.name || '?'"
+        :color="p.color"
+        @change="(v) => emit('change', { avatar: v })"
+        @color-change="(c) => emit('change', { color: c })"
+      />
       <input
         class="input name-input"
         :placeholder="t('editor.namePlaceholder')"
@@ -63,6 +63,7 @@ function onKeydown(e: KeyboardEvent) {
         @input="emit('change', { name: ($event.target as HTMLInputElement).value })"
       />
     </div>
+    <p class="hint avatar-hint">{{ t('editor.avatarHint') }}</p>
     <div v-if="p.traits.length" class="traits">
       <button v-for="trait in p.traits" :key="trait" class="chip on" @click="removeTrait(trait)">
         {{ traitLabel(trait) }} ×
