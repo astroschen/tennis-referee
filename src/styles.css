@@ -1850,3 +1850,8 @@ button.ap-preview {
 .fab-fade-leave-to {
   opacity: 0;
 }
+
+/* 充电抽屉底部：关闭在左，「作者的信」靠右 */
+.support-sheet .sheet-actions {
+  justify-content: space-between;
+}

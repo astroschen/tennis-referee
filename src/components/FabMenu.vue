@@ -155,6 +155,10 @@ function openCharge() {
   menuOpen.value = false
   store.openSupport()
 }
+function openAuthorSite() {
+  menuOpen.value = false
+  window.open('https://astroschen.github.io/', '_blank', 'noopener')
+}
 async function share() {
   menuOpen.value = false
   const url = window.location.href
@@ -210,6 +214,10 @@ const langLabel = computed(() => (locale() === 'zh' ? 'EN' : '中'))
       <button class="fab-item" type="button" @click="share">
         <span class="fab-item-icon">↗</span>
         <span>{{ t('fab.share') }}</span>
+      </button>
+      <button class="fab-item" type="button" @click="openAuthorSite">
+        <span class="fab-item-icon">🌐</span>
+        <span>{{ t('fab.authorSite') }}</span>
       </button>
     </div>
     <button

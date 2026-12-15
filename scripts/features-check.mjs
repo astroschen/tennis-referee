@@ -769,8 +769,16 @@ await sleep(300)
 check('信件按钮打开充电抽屉', await page.$('.support-sheet'))
 check('微信 / 支付宝标签齐全', (await page.$$eval('.pay-label', (els) => els.map((e) => e.textContent))).join(',') === '微信支付,支付宝')
 check('二维码图片加载成功', await page.$$eval('.pay-qr', (imgs) => imgs.every((i) => i.naturalWidth > 0)))
+// 「作者的信」：抽屉底部右侧按钮可再次打开首访信，关闭信回到抽屉
+await page.click('.support-sheet .sheet-actions .btn.ghost') // 作者的信 ✉️
+await sleep(300)
+check('抽屉里可再次打开作者信', await page.$('.letter-modal'))
+const letterBtns2 = await page.$$('.letter-actions .btn')
+await letterBtns2[0].click() // 「稍后再说」关闭信
+await sleep(200)
+check('关闭信后抽屉仍在', await page.$('.support-sheet'))
 await page.screenshot({ path: path.join(OUT, '29-features-support-sheet.png') })
-await page.click('.support-sheet .sheet-actions .btn') // 关闭
+await page.click('.support-sheet .sheet-actions .btn:not(.ghost)') // 关闭
 await sleep(200)
 
 // 悬浮球：需要一场进行中的比赛才有。种一场最小比赛
@@ -798,8 +806,17 @@ await tabsAll[3].click()
 await sleep(300)
 await page.click('.support-entry')
 await sleep(300)
-check('更多页「为爱充电」入口打开抽屉', await page.$('.support-sheet'))
-await page.click('.support-sheet .sheet-actions .btn')
+check('更多页「支持作者」入口打开抽屉', await page.$('.support-sheet'))
+await page.click('.support-sheet .sheet-actions .btn:not(.ghost)') // 先关抽屉，避免挡住悬浮球
+await sleep(200)
+// 悬浮球菜单第一项文案为「鼓励一下」
+await page.click('.fab-btn')
+await sleep(300)
+const fabChargeText = await page.$eval('.fab-item', (el) => el.textContent.trim())
+check('悬浮球菜单第一项为「鼓励一下」', fabChargeText.includes('鼓励一下'), fabChargeText)
+const fabTexts = await page.$$eval('.fab-item', (els) => els.map((e) => e.textContent.trim()))
+check('悬浮球菜单含「作者官网」入口', fabTexts.some((s) => s.includes('作者官网')), fabTexts.join('|'))
+await page.click('.fab-btn') // 关菜单
 await sleep(200)
 // 悬浮球菜单：主题切换
 await page.click('.fab-btn')

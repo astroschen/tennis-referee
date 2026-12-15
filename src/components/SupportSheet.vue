@@ -33,6 +33,9 @@ const alipayUrl = computed(() => `${import.meta.env.BASE_URL}qr/alipay.png`)
           <button class="btn" type="button" @click="store.closeSupport()">
             {{ t('support.close') }}
           </button>
+          <button class="btn ghost" type="button" @click="store.openLetter()">
+            {{ t('support.readLetter') }}
+          </button>
         </div>
       </div>
     </div>

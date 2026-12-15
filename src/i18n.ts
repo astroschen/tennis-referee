@@ -334,9 +334,10 @@ const zh = {
   'more.newMatch': '开始新比赛',
 
   // 支持作者 / 首访信件 / 悬浮球
-  'fab.charge': '为爱充电',
+  'fab.charge': '鼓励一下',
   'fab.theme': '亮暗切换',
   'fab.share': '分享',
+  'fab.authorSite': '作者官网',
   'fab.lang': '中英切换',
   'fab.linkCopied': '链接已复制',
   'fab.shareFail': '复制失败，请手动复制地址栏链接',
@@ -356,6 +357,7 @@ const zh = {
   'support.wechatHint': '微信扫一扫',
   'support.alipayHint': '支付宝扫一扫',
   'support.close': '关闭',
+  'support.readLetter': '作者的信 ✉️',
   'support.hint': '打开微信 / 支付宝扫一扫，选择对应二维码即可',
 
   // 赛前设置
@@ -743,6 +745,7 @@ const en: Record<MessageKey, string> = {
   'fab.charge': 'Support the author',
   'fab.theme': 'Theme',
   'fab.share': 'Share',
+  'fab.authorSite': "Author's site",
   'fab.lang': 'Language',
   'fab.linkCopied': 'Link copied',
   'fab.shareFail': 'Copy failed, please copy the URL manually',
@@ -762,6 +765,7 @@ const en: Record<MessageKey, string> = {
   'support.wechatHint': 'Scan with WeChat',
   'support.alipayHint': 'Scan with Alipay',
   'support.close': 'Close',
+  'support.readLetter': 'The letter ✉️',
   'support.hint': 'Open WeChat / Alipay scan and pick the matching code',
 
   'setup.step1': '1 Format',
