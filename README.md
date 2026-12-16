@@ -77,7 +77,12 @@
 - **占先规则**：占先制（AD） / 无占先（平分决胜一分）
 - **决胜盘格式**：抢五(5分) / 抢七(7分) / 超级抢十(10分) / 长盘(净胜 2 局)；1 盘决胜时同样可选
 - **抢分制决胜规则**：净胜 2 分 / 1 分决胜（平分一分定胜负），适用于抢五 / 抢七 / 超级抢十（长盘自动隐藏）
-- **换边规则**：按规则换边（奇数局 / 抢局每 6 分）或不换边
+- **整盘抢局**：每盘开局直接进入抢局（单抢七 / 单抢十 / 单抢十一 / 自定义目标分），目标分 1–99 可调
+- **换边规则**（单选四档，覆盖业余比赛常见玩法，选中即在下方显示规则说明）：
+  - **标准规则**：奇数局后换边、抢局每 6 分换边、盘间按总局数奇偶（ITF 规则）
+  - **每盘换边**：只在每盘结束后换边，盘内与抢局中不换（校园赛、俱乐部活动常用）
+  - **仅抢局内换**：只在抢局中每 6 分换一次，局末与盘间不换（抢十快速赛常用）
+  - **不换边**：整场固定场地（内部赛、快闪赛常用）
 - **预设赛制**：把常用赛制保存为预设，新开比赛一键套用
 - **纯净模式**：只记比分，不记得分方式、不出技术统计（设置页或更多页可开）
 - **先发球队** 与 **场地站位**（A 方在左半场或右半场）
@@ -171,7 +176,7 @@ npm run preview
 
 ### 一场典型流程
 
-1. **首页** → **赛制步**：选单打/双打、盘制、局数、占先规则、决胜盘格式（抢分制决胜规则、换边规则、纯净模式收在「更多规则」折叠区，预设赛制默认折叠）→ 下一步
+1. **首页** → **赛制步**：选单打/双打、盘制、局数、占先规则、决胜盘格式（整盘抢局形态、抢分制决胜规则、换边规则四档、纯净模式收在「更多规则」折叠区，预设赛制默认折叠；换边规则选中后下方显示详细说明）→ 下一步
 2. **选手步** → 填 2（或 4）位选手的姓名、自定义特征、备注；头像下方有提示「点头像可拍照、选照片或换颜色」 → 下一步
 3. **开赛页** → 顶部显示本场赛制摘要（如「单打 · 3 盘 2 胜 · 先胜 6 局 · 抢七 · 占先制 · 净胜 2 分」）→ 选谁先发球（双打还要选各队先发球员）、A 方在左还是在右 → 开始比赛
 4. **记分页** → 点「选手X 得分」大按钮 → 比分自动更新、语音播报 → 需要时在补标记抽屉里补 ACE/双误/擦网等
@@ -334,8 +339,8 @@ tennis-referee/
 
 - 占先制（AD）与无占先（平分决胜一分）
 - 6-6 抢五 / 抢七 / 超级抢十 / 长盘决胜；抢分制可选净胜 2 分或 1 分决胜
-- 抢七 1-2-2 发球轮转、抢局每 6 分换边（可配置不换边）
-- 奇数局后换边（第 1、3、5…局）
+- 抢局 1-2-2 发球轮转；换边规则四档单选 `changeEndsRule`：标准规则（奇数局后 + 抢局每 6 分 + 盘间按总局数奇偶）/ 每盘换边 / 仅抢局内换 / 不换边（旧布尔字段自动映射）
+- 整盘抢局（`tiebreakSets`）：每盘开局直接进入抢局，目标分 1–99 可配
 - 双打各队先发球员轮转
 - 局点 / 盘点 / 赛点 / 破发点 / 决胜分判定
 - 退赛 / 弃权提前结束（`derive` 第三个参数 `ended`），结束后不再给出局点等提示
@@ -392,8 +397,9 @@ tennis-referee/
     "gamesPerSet": 6,
     "noAd": false,              // true = 无占先
     "finalSetFormat": "tiebreak", // 'tb5' | 'tiebreak' | 'super_tb' | 'long'
-    "tbNoAd": false,            // 可选：抢分制 1 分决胜（平分一分定胜负）
-    "changeEnds": true,         // 可选：是否按规则换边（奇数局 / 抢局每 6 分）
+    "tbNoAd": false,            // 可选（旧字段）：抢分制 1 分决胜，等价 tbRule:'firstTo'
+    "changeEndsRule": "standard", // 可选：'standard' | 'perSet' | 'tbOnly' | 'never'
+    "changeEnds": true,         // 可选（旧字段）：false 等价 changeEndsRule:'never'
     "firstServer": 0,           // 0 = A 方先发
     "firstServerPlayer": [1, 0],// 双打：A队第2位、B队第1位先发
     "team0Left": true           // 开赛时 A 方是否在左半场
@@ -436,13 +442,13 @@ tennis-referee/
 }
 ```
 
-> `ended` / `pausedAt` / `pausedTotal` / `players[].avatar` / `config.tbNoAd` / `config.changeEnds` 都是可选字段，React 版与旧版导出的 JSON 没有它们也能正常导入（缺省按各自默认值处理）。
+> `ended` / `pausedAt` / `pausedTotal` / `players[].avatar` / `config.tbRule` / `config.tbTarget` / `config.tiebreakSets` / `config.changeEndsRule` / `config.tbNoAd`（旧） / `config.tbSetChangeEnds`（旧） / `config.changeEnds`（旧） 都是可选字段，React 版与旧版导出的 JSON 没有它们也能正常导入（旧换边字段自动映射为新规则：`changeEnds:false` → 不换边；整盘抢局 `tbSetChangeEnds:false` → 仅抢局内换）。
 
 ### 导入规则
 
 - 接受顶层为比赛数据，或包在 `{ data: {...} }` 里
 - `version` 必须为 `1`
-- `config` 各字段必须类型与取值合法（`setsToWin` 1–5、`gamesPerSet` 1–20、`finalSetFormat` 为四种之一等；`tbNoAd` / `changeEnds` 可选，需为布尔值）
+- `config` 各字段必须类型与取值合法（`setsToWin` 1–5、`gamesPerSet` 1–20、`finalSetFormat` 为四种之一、`changeEndsRule` 为四档之一等；旧字段 `tbNoAd` / `tbSetChangeEnds` / `changeEnds` 可选，需为布尔值，读取时自动映射）
 - `players` 数量必须匹配模式（单打 2 人 / 双打 4 人），颜色必须在 8 色调色板内
 - `avatar` 只接受 `data:image/jpeg|png|webp;base64,…` 且不超过 200 000 字符；格式不对或超限的头像直接丢弃，不影响整份数据导入
 - `log` 中 `winner`、`server` 必须是 0 或 1
@@ -469,7 +475,7 @@ npm run test:engine    # 规则引擎回归
 npm run test:e2e       # 端到端全流程（真实 Chrome）
 npm run test:doubles   # 双打专项
 npm run test:compat    # 存量数据兼容性
-npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标记/头像/中英切换）
+npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标记/头像/中英切换/四档换边）
 ```
 
 > 浏览器类测试（`e2e` / `doubles` / `compat` / `features`）需要先 `npm run dev` 启动开发服务器（端口 5173）。
@@ -480,7 +486,7 @@ npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标
 
 | 套件 | 覆盖 |
 | --- | --- |
-| `engine-test` | 占先/AD 判定、no-ad 决胜分与报分、发球方交替、奇数局换边与站位交换、抢五 / 抢七 / 超级抢十 / 长盘、抢分制 1 分决胜、可配置换边、双打先发球员轮转、提前结束、逐分比分快照、改赛制重放、旧数据缺省兼容 |
+| `engine-test` | 占先/AD 判定、no-ad 决胜分与报分、发球方交替、奇数局换边与站位交换、抢五 / 抢七 / 超级抢十 / 长盘、抢十一与自定义目标分、整盘抢局、抢分制 1 分决胜、换边规则四档（standard / perSet / tbOnly / never）与旧字段映射、双打先发球员轮转、提前结束、逐分比分快照、改赛制重放、旧数据缺省兼容 |
 | `e2e-check` | 三步向导（1 赛制 → 2 选手 → 3 开赛）、单打队伍标签、记分、补标记抽屉不自动消失、擦网计数、撤销、14 项统计、逐分历史、导出 JSON 合法性、主题切换、导入往返、刷新持久化、默认暗色、iPad/手机视口 |
 | `doubles-check` | 双打 4 卡布局、A/B 队先发球员选择、双打队名渲染、换边后站位自动交换 |
 | `compat-check` | React 版写入的 localStorage 被 Vue 版正确读取（双打/主题/uiMode/team0Left 全部还原） |

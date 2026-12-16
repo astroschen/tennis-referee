@@ -34,21 +34,40 @@ export interface PointRecord {
 
 export type FinalSetFormat = 'tb5' | 'tiebreak' | 'super_tb' | 'long'
 
+/**
+ * 换边规则（单选，覆盖全部业余玩法）：
+ * - standard 标准规则：奇数局后换边、抢局每 6 分换边、盘间按总局数奇偶（整盘抢局每盘换边）
+ * - perSet 每盘换边：仅每盘结束后换边，盘内（含抢局）不换
+ * - tbOnly 仅抢局内换：仅抢局中每 6 分换边，局末与盘间不换
+ * - never 不换边：整场不换边
+ */
+export type ChangeEndsRule = 'standard' | 'perSet' | 'tbOnly' | 'never'
+
 export interface MatchConfig {
   mode: Mode
   setsToWin: number
   gamesPerSet: number
   noAd: boolean
-  /** 抢局（抢五 / 抢七 / 抢十）时是否采用 1 分决胜制（平分后一分定胜负，先到目标分即胜），默认 false */
+  /** @deprecated 旧字段：等价于 tbRule: 'firstTo'。读取时自动映射，新代码请用 tbRule */
   tbNoAd?: boolean
+  /** 抢局决胜规则：'winBy2' 净胜 2 分（默认）；'firstTo' 先到目标分即胜（净胜 1）。旧字段 tbNoAd: true 等价于 'firstTo' */
+  tbRule?: 'winBy2' | 'firstTo'
+  /** 抢局目标分（先到该分且满足决胜规则者胜）。缺省按 finalSetFormat 推导：tb5→5、tiebreak→7、super_tb→10、long→7 */
+  tbTarget?: number
   finalSetFormat: FinalSetFormat
+  /** 整盘抢局：开启后每盘开局直接进入抢局（不先打常规局），盘制 setsToWin 仍生效 */
+  tiebreakSets?: boolean
+  /** @deprecated 旧字段：已并入 changeEndsRule（tiebreakSets 时 false 等价于 'tbOnly'）。读取时自动映射 */
+  tbSetChangeEnds?: boolean
   firstServer: 0 | 1
   /** 双打时每队先发球的选手在队内的序号（0 或 1），默认 [0, 0] */
   firstServerPlayer?: [number, number]
   /** 开赛时 0 队（A 方）是否在左半场（示意图视角），默认 true */
   team0Left?: boolean
-  /** 是否启用换边规则（奇数局后及抢局每 6 分换边），默认 true */
+  /** @deprecated 旧字段：已并入 changeEndsRule（false 等价于 'never'）。读取时自动映射 */
   changeEnds?: boolean
+  /** 换边规则，缺省按旧字段映射（changeEnds:false→never、整盘抢局 tbSetChangeEnds:false→tbOnly），否则 standard */
+  changeEndsRule?: ChangeEndsRule
 }
 
 /** 提前结束（退赛 / 弃权） */
@@ -88,7 +107,15 @@ export interface FormatPreset {
   name: string
   config: Pick<
     MatchConfig,
-    'mode' | 'setsToWin' | 'gamesPerSet' | 'noAd' | 'tbNoAd' | 'finalSetFormat' | 'changeEnds'
+    | 'mode'
+    | 'setsToWin'
+    | 'gamesPerSet'
+    | 'noAd'
+    | 'tbRule'
+    | 'tbTarget'
+    | 'finalSetFormat'
+    | 'tiebreakSets'
+    | 'changeEndsRule'
   >
 }
 

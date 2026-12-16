@@ -57,6 +57,7 @@ const zh = {
   'format.finalLabel': '决胜盘格式',
   'format.finalOnly': '（本场唯一一盘）',
   'format.tb5Short': '抢五',
+  'format.tb7Short': '抢七',
   'format.tb5': '抢五',
   'format.tb': '抢七',
   'format.tb7': '抢七',
@@ -64,7 +65,16 @@ const zh = {
   'format.superTb10': '超级抢十',
   'format.long': '长盘',
   'format.long2': '长盘（净胜 2 局）',
-  'format.tbRuleLabel': '抢分制决胜规则（抢五 / 抢七 / 抢十）',
+  'format.tbRuleLabel': '抢分制决胜规则',
+  'format.tbSetsLabel': '比赛形态',
+  'format.tbSetsOff': '常规盘',
+  'format.tbSetsOn': '整盘抢局',
+  'format.tbSetsHint': '每盘开局直接进入抢局，不先打常规局；局数选项不适用',
+  'format.tbTargetLabel': '抢局目标分',
+  'format.tb11': '抢十一',
+  'format.tbTargetN': '抢{n}',
+  'format.custom': '自定义',
+  'format.tbSetChangeEndsLabel': '盘间换边',
   'setup.moreRules': '更多规则',
   'setup.moreRulesHint': '抢分制决胜规则、换边规则与纯净模式',
   'setup.presetsTitle': '预设赛制',
@@ -74,8 +84,14 @@ const zh = {
   'format.tbNoAd': '1 分决胜（平分一分定胜负）',
   'format.tbNoAdShort': '抢局1分决胜',
   'format.changeEndsLabel': '换边规则',
-  'format.changeEndsOn': '按规则换边（奇数局/抢局每 6 分）',
-  'format.changeEndsOff': '不换边',
+  'format.ceStandard': '标准规则',
+  'format.cePerSet': '每盘换边',
+  'format.ceTbOnly': '仅抢局内换',
+  'format.ceNever': '不换边',
+  'format.ceHintStandard': '每盘奇数局结束后换边；抢局中每 6 分换一次；盘间按总局数奇偶决定',
+  'format.ceHintPerSet': '只在每盘结束后换边，盘内与抢局中不换（校园赛、俱乐部活动常用）',
+  'format.ceHintTbOnly': '只在抢局中每 6 分换一次边，局末与盘间不换（抢十快速赛常用）',
+  'format.ceHintNever': '整场不换边，固定场地打到比赛结束（内部赛、快闪赛常用）',
   'format.firstServer': '先发球方',
   'format.firstServerTeamA': 'A 队先发球员',
   'format.firstServerTeamB': 'B 队先发球员',
@@ -166,12 +182,14 @@ const zh = {
   'alert.note': '：{note}',
   'alert.changeEnds': '请换边（场地图站位已交换）',
   'alert.changeEndsTb': '（抢七每 6 分换边）',
+  'alert.changeEndsTbN': '（抢{target}每 6 分换边）',
   'alert.matchPoint': '赛点 · {name}',
   'alert.setPoint': '盘点 · {name}',
   'alert.breakPoint': '破发点 · {name}',
   'alert.decidingPoint': '决胜分（平分决胜一分）',
   'alert.gamePoint': '局点 · {name}',
   'alert.tbPoint': '抢七第 {n} 分',
+  'alert.tbPointN': '抢{n} 第 {m} 分',
   'alert.nextChangeEnds': '下一局结束后换边',
   'alert.paused': '计时已暂停',
 
@@ -242,6 +260,7 @@ const zh = {
   'history.posRight': '比分在右',
   'history.gameOver': '本局结束',
   'history.tiebreakTag': '抢七',
+  'history.tiebreakTagN': '抢{n}',
   'history.matchOver': '比赛已结束，{name} 获胜。',
   'history.editTitle': '修改第 {seq} 分 · {name} 得分',
   'history.editNote':
@@ -429,11 +448,16 @@ const zh = {
   'err.gamesPerSet': 'config.gamesPerSet 必须是 1–20 的整数',
   'err.noAd': 'config.noAd 必须是布尔值',
   'err.tbNoAd': 'config.tbNoAd 必须是布尔值',
+  'err.tbRule': 'config.tbRule 必须是 winBy2 / firstTo',
+  'err.tbTarget': 'config.tbTarget 必须是 1–99 的整数',
+  'err.tiebreakSets': 'config.tiebreakSets 必须是布尔值',
+  'err.tbSetChangeEnds': 'config.tbSetChangeEnds 必须是布尔值',
   'err.finalSetFormat': 'config.finalSetFormat 必须是 tb5 / tiebreak / super_tb / long',
   'err.firstServer': 'config.firstServer 必须是 0 或 1',
   'err.firstServerPlayer': 'config.firstServerPlayer 必须是 [0|1, 0|1]',
   'err.team0Left': 'config.team0Left 必须是布尔值',
   'err.changeEnds': 'config.changeEnds 必须是布尔值',
+  'err.changeEndsRule': 'config.changeEndsRule 必须是 standard / perSet / tbOnly / never',
   'err.noPlayers': '缺少 players 字段',
   'err.playerCount': '选手数量应为 {want} 人，当前 {got} 人',
   'err.playerName': '第 {n} 位选手缺少 name',
@@ -495,6 +519,7 @@ const en: Record<MessageKey, string> = {
   'format.finalLabel': 'Final set format',
   'format.finalOnly': ' (the only set)',
   'format.tb5Short': '5-pt TB',
+  'format.tb7Short': 'TB to 7',
   'format.tb5': 'TB to 5',
   'format.tb': 'Tiebreak',
   'format.tb7': 'TB to 7',
@@ -502,7 +527,16 @@ const en: Record<MessageKey, string> = {
   'format.superTb10': 'Super TB (10)',
   'format.long': 'Long set',
   'format.long2': 'Long set (win by 2 games)',
-  'format.tbRuleLabel': 'Tiebreak decider rule (5 / 7 / 10-pt)',
+  'format.tbRuleLabel': 'Tiebreak decider rule',
+  'format.tbSetsLabel': 'Match format',
+  'format.tbSetsOff': 'Regular sets',
+  'format.tbSetsOn': 'Tiebreak sets',
+  'format.tbSetsHint': 'Each set starts directly as a tiebreak; games-per-set does not apply',
+  'format.tbTargetLabel': 'Tiebreak target',
+  'format.tb11': 'TB to 11',
+  'format.tbTargetN': 'TB to {n}',
+  'format.custom': 'Custom',
+  'format.tbSetChangeEndsLabel': 'Change ends between sets',
   'setup.moreRules': 'More rules',
   'setup.moreRulesHint': 'Tiebreak decider rule, change ends and pure mode',
   'setup.presetsTitle': 'Format presets',
@@ -511,9 +545,15 @@ const en: Record<MessageKey, string> = {
   'format.tbWinBy2': 'Win by 2',
   'format.tbNoAd': '1-pt decider (sudden death)',
   'format.tbNoAdShort': 'TB 1-pt decider',
-  'format.changeEndsLabel': 'Change ends',
-  'format.changeEndsOn': 'Standard (odd games / every 6 TB pts)',
-  'format.changeEndsOff': 'No change of ends',
+  'format.changeEndsLabel': 'Change of ends',
+  'format.ceStandard': 'Standard',
+  'format.cePerSet': 'Per set',
+  'format.ceTbOnly': 'TB only',
+  'format.ceNever': "Don't change",
+  'format.ceHintStandard': 'Change ends after odd games; every 6 points in a tiebreak; between sets by total games parity',
+  'format.ceHintPerSet': 'Change ends only between sets — not during a set or tiebreak (common in campus & club play)',
+  'format.ceHintTbOnly': 'Change ends only every 6 points inside a tiebreak, never between games or sets (fast TB formats)',
+  'format.ceHintNever': "No change of ends for the whole match (internal & casual play)",
   'format.firstServer': 'First server',
   'format.firstServerTeamA': 'Team A first server',
   'format.firstServerTeamB': 'Team B first server',
@@ -599,12 +639,14 @@ const en: Record<MessageKey, string> = {
   'alert.note': ': {note}',
   'alert.changeEnds': 'Change ends (the court diagram has already switched)',
   'alert.changeEndsTb': ' (every 6 points in the tiebreak)',
+  'alert.changeEndsTbN': ' (every 6 points in the TB to {target})',
   'alert.matchPoint': 'Match point · {name}',
   'alert.setPoint': 'Set point · {name}',
   'alert.breakPoint': 'Break point · {name}',
   'alert.decidingPoint': 'Deciding point (one point decides it)',
   'alert.gamePoint': 'Game point · {name}',
   'alert.tbPoint': 'Tiebreak, point {n}',
+  'alert.tbPointN': 'TB to {target}, point {m}',
   'alert.nextChangeEnds': 'Change ends after this game',
   'alert.paused': 'Clock paused',
 
@@ -670,6 +712,7 @@ const en: Record<MessageKey, string> = {
   'history.posRight': 'score on the right',
   'history.gameOver': 'Game over',
   'history.tiebreakTag': 'Tiebreak',
+  'history.tiebreakTagN': 'TB to {n}',
   'history.matchOver': 'Match over. {name} wins.',
   'history.editTitle': 'Edit point {seq} · {name} won',
   'history.editNote':
@@ -851,11 +894,16 @@ const en: Record<MessageKey, string> = {
   'err.gamesPerSet': 'config.gamesPerSet must be an integer from 1 to 20',
   'err.noAd': 'config.noAd must be a boolean',
   'err.tbNoAd': 'config.tbNoAd must be a boolean',
+  'err.tbRule': 'config.tbRule must be "winBy2" or "firstTo"',
+  'err.tbTarget': 'config.tbTarget must be an integer from 1 to 99',
+  'err.tiebreakSets': 'config.tiebreakSets must be a boolean',
+  'err.tbSetChangeEnds': 'config.tbSetChangeEnds must be a boolean',
   'err.finalSetFormat': 'config.finalSetFormat must be "tb5", "tiebreak", "super_tb" or "long"',
   'err.firstServer': 'config.firstServer must be 0 or 1',
   'err.firstServerPlayer': 'config.firstServerPlayer must be [0|1, 0|1]',
   'err.team0Left': 'config.team0Left must be a boolean',
   'err.changeEnds': 'config.changeEnds must be a boolean',
+  'err.changeEndsRule': 'config.changeEndsRule must be standard / perSet / tbOnly / never',
   'err.noPlayers': 'Missing "players" field',
   'err.playerCount': 'Expected {want} players, found {got}',
   'err.playerName': 'Player {n} has no "name"',
@@ -927,6 +975,24 @@ export function formatLabel(config: Pick<MatchConfig, 'setsToWin' | 'noAd' | 'tb
 
 /** 预设赛制列表里的简短摘要：「单打 · 3盘2胜 · 每盘6局 · 抢七」 */
 export function presetSummary(config: FormatPreset['config']): string {
+  const target = typeof config.tbTarget === 'number' && config.tbTarget >= 1 ? config.tbTarget : undefined
+  if (config.tiebreakSets) {
+    // 整盘抢局：单抢七 / 三盘抢十一 这类形态
+    const tb = target !== undefined
+      ? t('format.tbTargetN', { n: target })
+      : config.finalSetFormat === 'super_tb'
+        ? t('format.superTb')
+        : config.finalSetFormat === 'tb5'
+          ? t('format.tb5Short')
+          : t('format.tb')
+    const rule = config.tbRule === 'firstTo' ? t('format.tbNoAd') : t('format.tbWinBy2')
+    return [
+      config.mode === 'doubles' ? t('mode.doubles') : t('mode.singles'),
+      t('format.sets', { bestOf: config.setsToWin * 2 - 1, setsToWin: config.setsToWin }),
+      tb,
+      rule,
+    ].join(' · ')
+  }
   const known = config.gamesPerSet === 3 || config.gamesPerSet === 4 || config.gamesPerSet === 6
   const games = known
     ? t(('format.first' + config.gamesPerSet) as MessageKey)
@@ -965,6 +1031,7 @@ export function callLabels(): CallLabels {
     deuce: 'Deuce',
     decidingPoint: 'Deciding point',
     toServe: '{name} to serve',
+    tbName: (target: number) => `TB (to ${target})`,
   }
 }
 

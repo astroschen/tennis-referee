@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useStore, matchTitle } from '../store'
-import type { MatchConfig, MatchEnd } from '../types'
+import type { ChangeEndsRule, MatchConfig, MatchEnd } from '../types'
 import { endReasonLabel, locale, modeLabel, t, teamLabel } from '../i18n'
+import { changeEndsRuleOf, tbRuleOf, tbTargetOf } from '../engine'
 import AvatarPicker from './AvatarPicker.vue'
 
 const store = useStore()
@@ -116,24 +117,31 @@ function confirmNewMatch() {
 }
 
 // ---- 赛制调整 ----
-// 草稿里 tbNoAd / firstServerPlayer / team0Left / changeEnds 一定有值（MatchConfig 里是可选的）
-type ConfigDraft = Omit<MatchConfig, 'mode' | 'tbNoAd' | 'firstServerPlayer' | 'team0Left' | 'changeEnds'> & {
-  tbNoAd: boolean
+// 草稿里这些可选字段一定有值（MatchConfig 里是可选的）
+type ConfigDraft = Omit<
+  MatchConfig,
+  'mode' | 'tbRule' | 'tbTarget' | 'tiebreakSets' | 'firstServerPlayer' | 'team0Left' | 'changeEndsRule'
+> & {
+  tbRule: 'winBy2' | 'firstTo'
+  tbTarget: number
+  tiebreakSets: boolean
+  changeEndsRule: ChangeEndsRule
   firstServerPlayer: [number, number]
   team0Left: boolean
-  changeEnds: boolean
 }
 
 const cfg = ref<ConfigDraft>({
   setsToWin: 2,
   gamesPerSet: 6,
   noAd: false,
-  tbNoAd: false,
+  tbRule: 'winBy2',
+  tbTarget: 7,
+  tiebreakSets: false,
+  changeEndsRule: 'standard',
   finalSetFormat: 'tiebreak',
   firstServer: 0,
   firstServerPlayer: [0, 0],
   team0Left: true,
-  changeEnds: true,
 })
 
 watch(
@@ -145,16 +153,32 @@ watch(
       setsToWin: c.setsToWin,
       gamesPerSet: c.gamesPerSet,
       noAd: c.noAd,
-      tbNoAd: c.tbNoAd ?? false,
+      tbRule: tbRuleOf(c),
+      tbTarget: tbTargetOf(c),
+      tiebreakSets: c.tiebreakSets ?? false,
+      changeEndsRule: changeEndsRuleOf(c),
       finalSetFormat: c.finalSetFormat,
       firstServer: c.firstServer,
       firstServerPlayer: [c.firstServerPlayer?.[0] ?? 0, c.firstServerPlayer?.[1] ?? 0],
       team0Left: c.team0Left ?? true,
-      changeEnds: c.changeEnds ?? true,
     }
   },
   { immediate: true }
 )
+
+// 换边规则的可读说明
+function ceHint(): string {
+  switch (cfg.value.changeEndsRule) {
+    case 'standard':
+      return t('format.ceHintStandard')
+    case 'perSet':
+      return t('format.ceHintPerSet')
+    case 'tbOnly':
+      return t('format.ceHintTbOnly')
+    case 'never':
+      return t('format.ceHintNever')
+  }
+}
 
 function applyConfig() {
   const r = store.updateConfig({ ...cfg.value })
@@ -299,34 +323,60 @@ function fmtTime(ts: number): string {
         <button :class="{ on: cfg.setsToWin === 2 }" @click="cfg.setsToWin = 2">{{ t('format.set2') }}</button>
         <button :class="{ on: cfg.setsToWin === 3 }" @click="cfg.setsToWin = 3">{{ t('format.set3') }}</button>
       </div>
-      <label class="form-label">{{ t('format.gamesLabel') }}</label>
-      <div class="seg">
-        <button :class="{ on: cfg.gamesPerSet === 3 }" @click="cfg.gamesPerSet = 3">{{ t('format.first3') }}</button>
-        <button :class="{ on: cfg.gamesPerSet === 4 }" @click="cfg.gamesPerSet = 4">{{ t('format.first4') }}</button>
-        <button :class="{ on: cfg.gamesPerSet === 6 }" @click="cfg.gamesPerSet = 6">{{ t('format.first6') }}</button>
-      </div>
+      <template v-if="!cfg.tiebreakSets">
+        <label class="form-label">{{ t('format.gamesLabel') }}</label>
+        <div class="seg">
+          <button :class="{ on: cfg.gamesPerSet === 3 }" @click="cfg.gamesPerSet = 3">{{ t('format.first3') }}</button>
+          <button :class="{ on: cfg.gamesPerSet === 4 }" @click="cfg.gamesPerSet = 4">{{ t('format.first4') }}</button>
+          <button :class="{ on: cfg.gamesPerSet === 6 }" @click="cfg.gamesPerSet = 6">{{ t('format.first6') }}</button>
+        </div>
+      </template>
       <label class="form-label">{{ t('format.adLabel') }}</label>
       <div class="seg">
         <button :class="{ on: !cfg.noAd }" @click="cfg.noAd = false">{{ t('format.adLong') }}</button>
         <button :class="{ on: cfg.noAd }" @click="cfg.noAd = true">{{ t('format.noAdShort') }}</button>
       </div>
-      <label class="form-label">{{ t('format.finalLabel') }}</label>
+      <label class="form-label">{{ t('format.tbSetsLabel') }}</label>
       <div class="seg">
-        <button :class="{ on: cfg.finalSetFormat === 'tb5' }" @click="cfg.finalSetFormat = 'tb5'">{{ t('format.tb5Short') }}</button>
-        <button :class="{ on: cfg.finalSetFormat === 'tiebreak' }" @click="cfg.finalSetFormat = 'tiebreak'">{{ t('format.tb') }}</button>
-        <button :class="{ on: cfg.finalSetFormat === 'super_tb' }" @click="cfg.finalSetFormat = 'super_tb'">{{ t('format.superTb') }}</button>
-        <button :class="{ on: cfg.finalSetFormat === 'long' }" @click="cfg.finalSetFormat = 'long'">{{ t('format.long') }}</button>
+        <button :class="{ on: !cfg.tiebreakSets }" @click="cfg.tiebreakSets = false">{{ t('format.tbSetsOff') }}</button>
+        <button :class="{ on: cfg.tiebreakSets }" @click="cfg.tiebreakSets = true">{{ t('format.tbSetsOn') }}</button>
       </div>
+      <template v-if="cfg.tiebreakSets">
+        <label class="form-label">{{ t('format.tbTargetLabel') }}</label>
+        <div class="seg">
+          <button :class="{ on: cfg.tbTarget === 7 }" @click="cfg.tbTarget = 7">{{ t('format.tb7Short') }}</button>
+          <button :class="{ on: cfg.tbTarget === 10 }" @click="cfg.tbTarget = 10">{{ t('format.superTb') }}</button>
+          <button :class="{ on: cfg.tbTarget === 11 }" @click="cfg.tbTarget = 11">{{ t('format.tb11') }}</button>
+          <button :class="{ on: cfg.tbTarget !== 7 && cfg.tbTarget !== 10 && cfg.tbTarget !== 11 }" @click="cfg.tbTarget = 5">{{ t('format.custom') }}</button>
+        </div>
+        <div v-if="cfg.tbTarget !== 7 && cfg.tbTarget !== 10 && cfg.tbTarget !== 11" class="seg custom-target">
+          <button type="button" @click="cfg.tbTarget = Math.max(1, cfg.tbTarget - 1)">−</button>
+          <span class="custom-val">{{ cfg.tbTarget }}</span>
+          <button type="button" @click="cfg.tbTarget = Math.min(99, cfg.tbTarget + 1)">＋</button>
+        </div>
+      </template>
+      <template v-else>
+        <label class="form-label">{{ t('format.finalLabel') }}</label>
+        <div class="seg">
+          <button :class="{ on: cfg.finalSetFormat === 'tb5' }" @click="cfg.finalSetFormat = 'tb5'">{{ t('format.tb5Short') }}</button>
+          <button :class="{ on: cfg.finalSetFormat === 'tiebreak' }" @click="cfg.finalSetFormat = 'tiebreak'">{{ t('format.tb') }}</button>
+          <button :class="{ on: cfg.finalSetFormat === 'super_tb' }" @click="cfg.finalSetFormat = 'super_tb'">{{ t('format.superTb') }}</button>
+          <button :class="{ on: cfg.finalSetFormat === 'long' }" @click="cfg.finalSetFormat = 'long'">{{ t('format.long') }}</button>
+        </div>
+      </template>
       <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
       <div class="seg">
-        <button :class="{ on: !cfg.tbNoAd }" @click="cfg.tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
-        <button :class="{ on: cfg.tbNoAd }" @click="cfg.tbNoAd = true">{{ t('format.tbNoAd') }}</button>
+        <button :class="{ on: cfg.tbRule === 'winBy2' }" @click="cfg.tbRule = 'winBy2'">{{ t('format.tbWinBy2') }}</button>
+        <button :class="{ on: cfg.tbRule === 'firstTo' }" @click="cfg.tbRule = 'firstTo'">{{ t('format.tbNoAd') }}</button>
       </div>
       <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
-      <div class="seg">
-        <button :class="{ on: cfg.changeEnds }" @click="cfg.changeEnds = true">{{ t('format.changeEndsOn') }}</button>
-        <button :class="{ on: !cfg.changeEnds }" @click="cfg.changeEnds = false">{{ t('format.changeEndsOff') }}</button>
+      <div class="seg ce-seg">
+        <button :class="{ on: cfg.changeEndsRule === 'standard' }" @click="cfg.changeEndsRule = 'standard'">{{ t('format.ceStandard') }}</button>
+        <button :class="{ on: cfg.changeEndsRule === 'perSet' }" @click="cfg.changeEndsRule = 'perSet'">{{ t('format.cePerSet') }}</button>
+        <button :class="{ on: cfg.changeEndsRule === 'tbOnly' }" @click="cfg.changeEndsRule = 'tbOnly'">{{ t('format.ceTbOnly') }}</button>
+        <button :class="{ on: cfg.changeEndsRule === 'never' }" @click="cfg.changeEndsRule = 'never'">{{ t('format.ceNever') }}</button>
       </div>
+      <p class="hint ce-hint">{{ ceHint() }}</p>
       <label class="form-label">{{ t('format.firstServer') }}</label>
       <div class="seg">
         <button :class="{ on: cfg.firstServer === 0 }" @click="cfg.firstServer = 0">

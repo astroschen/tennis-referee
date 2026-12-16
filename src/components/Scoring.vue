@@ -138,7 +138,13 @@ const alert = computed<{ text: string; kind: 'warn' | 'info' | 'ok' }>(() => {
   }
   if (dv.changeEndsPending) {
     return {
-      text: t('alert.changeEnds') + (dv.inTiebreak ? t('alert.changeEndsTb') : ''),
+      text:
+        t('alert.changeEnds') +
+        (dv.inTiebreak
+          ? dv.tbTarget === 7
+            ? t('alert.changeEndsTb')
+            : t('alert.changeEndsTbN', { target: dv.tbTarget })
+          : ''),
       kind: 'warn',
     }
   }
@@ -150,7 +156,7 @@ const alert = computed<{ text: string; kind: 'warn' | 'info' | 'ok' }>(() => {
   else if (dv.gamePointFor !== null) parts.push(t('alert.gamePoint', { name: teamName(data.value.players, dv.gamePointFor, doublesV) }))
   if (dv.inTiebreak) {
     const n = dv.points[0] + dv.points[1] + 1
-    parts.push(t('alert.tbPoint', { n }))
+    parts.push(dv.tbTarget === 7 ? t('alert.tbPoint', { n }) : t('alert.tbPointN', { target: dv.tbTarget, m: n }))
   } else if (dv.nextGameChangeEnds) {
     parts.push(t('alert.nextChangeEnds'))
   }
@@ -418,7 +424,7 @@ function winnerName(w: 0 | 1): string {
           <div class="sb-traits">{{ row.traits }}</div>
         </div>
         <span class="sb-val v-sets">{{ setsWon[team] }}</span>
-        <span class="sb-val v-games">{{ d.games[team] }}</span>
+        <span class="sb-val v-games">{{ store.data?.config.tiebreakSets ? '-' : d.games[team] }}</span>
         <span class="sb-val v-points">{{ pointsLabel(team) }}</span>
       </div>
       <div class="sb-foot">

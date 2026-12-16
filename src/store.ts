@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type {
   ArchiveEntry,
+  ChangeEndsRule,
   EndType,
   FormatPreset,
   MatchConfig,
@@ -12,7 +13,7 @@ import type {
   SetupPrefill,
 } from './types'
 import { sanitizeEndType } from './types'
-import { derive, rebaseLog, scoreCallText } from './engine'
+import { changeEndsRuleOf, derive, rebaseLog, scoreCallText } from './engine'
 import { computeStats } from './stats'
 import { PALETTE } from './palette'
 import { sanitizeAvatar } from './avatar'
@@ -101,6 +102,23 @@ function validateConfig(c: any): Validated<MatchConfig> {
     if (typeof c.tbNoAd !== 'boolean') return { ok: false, error: t('err.tbNoAd') }
     out.tbNoAd = c.tbNoAd
   }
+  if (c.tbRule !== undefined) {
+    if (c.tbRule !== 'winBy2' && c.tbRule !== 'firstTo') return { ok: false, error: t('err.tbRule') }
+    out.tbRule = c.tbRule
+  }
+  if (c.tbTarget !== undefined) {
+    if (typeof c.tbTarget !== 'number' || !Number.isFinite(c.tbTarget) || c.tbTarget < 1 || c.tbTarget > 99 || Math.floor(c.tbTarget) !== c.tbTarget)
+      return { ok: false, error: t('err.tbTarget') }
+    out.tbTarget = c.tbTarget
+  }
+  if (c.tiebreakSets !== undefined) {
+    if (typeof c.tiebreakSets !== 'boolean') return { ok: false, error: t('err.tiebreakSets') }
+    out.tiebreakSets = c.tiebreakSets
+  }
+  if (c.tbSetChangeEnds !== undefined) {
+    if (typeof c.tbSetChangeEnds !== 'boolean') return { ok: false, error: t('err.tbSetChangeEnds') }
+    out.tbSetChangeEnds = c.tbSetChangeEnds
+  }
   if (c.firstServerPlayer !== undefined) {
     const f = c.firstServerPlayer
     if (!Array.isArray(f) || f.length !== 2 || (f[0] !== 0 && f[0] !== 1) || (f[1] !== 0 && f[1] !== 1)) {
@@ -115,6 +133,11 @@ function validateConfig(c: any): Validated<MatchConfig> {
   if (c.changeEnds !== undefined) {
     if (typeof c.changeEnds !== 'boolean') return { ok: false, error: t('err.changeEnds') }
     out.changeEnds = c.changeEnds
+  }
+  if (c.changeEndsRule !== undefined) {
+    if (c.changeEndsRule !== 'standard' && c.changeEndsRule !== 'perSet' && c.changeEndsRule !== 'tbOnly' && c.changeEndsRule !== 'never')
+      return { ok: false, error: t('err.changeEndsRule') }
+    out.changeEndsRule = c.changeEndsRule
   }
   return { ok: true, value: out }
 }
@@ -233,12 +256,17 @@ function loosenStored(d: any): MatchData | null {
     firstServer: c.firstServer === 1 ? 1 : 0,
   }
   if (typeof c.tbNoAd === 'boolean') config.tbNoAd = c.tbNoAd
+  if (c.tbRule === 'winBy2' || c.tbRule === 'firstTo') config.tbRule = c.tbRule
+  if (typeof c.tbTarget === 'number' && Number.isFinite(c.tbTarget) && c.tbTarget >= 1 && c.tbTarget <= 99) config.tbTarget = Math.floor(c.tbTarget)
+  if (typeof c.tiebreakSets === 'boolean') config.tiebreakSets = c.tiebreakSets
+  if (typeof c.tbSetChangeEnds === 'boolean') config.tbSetChangeEnds = c.tbSetChangeEnds
   const f = c.firstServerPlayer
   if (Array.isArray(f) && f.length === 2 && (f[0] === 0 || f[0] === 1) && (f[1] === 0 || f[1] === 1)) {
     config.firstServerPlayer = [f[0], f[1]]
   }
   if (typeof c.team0Left === 'boolean') config.team0Left = c.team0Left
   if (typeof c.changeEnds === 'boolean') config.changeEnds = c.changeEnds
+  if (typeof c.changeEndsRule === 'string' && ['standard', 'perSet', 'tbOnly', 'never'].includes(c.changeEndsRule)) config.changeEndsRule = c.changeEndsRule
 
   const want = config.mode === 'doubles' ? 4 : 2
   if (!Array.isArray(d.players) || d.players.length !== want) return null
@@ -303,11 +331,16 @@ function sanitizePreset(p: any): FormatPreset | null {
     setsToWin: c.setsToWin,
     gamesPerSet: c.gamesPerSet,
     noAd: c.noAd,
-    tbNoAd: typeof c.tbNoAd === 'boolean' ? c.tbNoAd : false,
+    tbRule: c.tbRule === 'firstTo' || c.tbRule === 'winBy2' ? c.tbRule : typeof c.tbNoAd === 'boolean' ? (c.tbNoAd ? 'firstTo' : 'winBy2') : undefined,
+    tbTarget: typeof c.tbTarget === 'number' && c.tbTarget >= 1 && c.tbTarget <= 99 ? Math.floor(c.tbTarget) : undefined,
+    tiebreakSets: typeof c.tiebreakSets === 'boolean' ? c.tiebreakSets : false,
     finalSetFormat: c.finalSetFormat,
-    changeEnds: typeof c.changeEnds === 'boolean' ? c.changeEnds : true,
   }
-  return { id: p.id, name: p.name, config }
+  const rule =
+    c.changeEndsRule === 'perSet' || c.changeEndsRule === 'tbOnly' || c.changeEndsRule === 'never' || c.changeEndsRule === 'standard'
+      ? c.changeEndsRule
+      : undefined
+  return { id: p.id, name: p.name, config: { ...config, changeEndsRule: rule ?? changeEndsRuleOf(config as MatchConfig) } }
 }
 
 /**
@@ -671,9 +704,11 @@ export const useStore = defineStore('tennis-referee', () => {
           setsToWin: c.setsToWin,
           gamesPerSet: c.gamesPerSet,
           noAd: c.noAd,
-          tbNoAd: c.tbNoAd ?? false,
+          tbRule: c.tbRule ?? (c.tbNoAd ? 'firstTo' : 'winBy2'),
+          tbTarget: c.tbTarget,
+          tiebreakSets: c.tiebreakSets ?? false,
+          changeEndsRule: changeEndsRuleOf(c),
           finalSetFormat: c.finalSetFormat,
-          changeEnds: c.changeEnds ?? true,
         }
       }
     }

@@ -1,4 +1,4 @@
-import type { FinalSetFormat, MatchConfig, MatchEnd, PointRecord } from './types'
+import type { ChangeEndsRule, FinalSetFormat, MatchConfig, MatchEnd, PointRecord } from './types'
 
 export const POINT_LABELS = ['0', '15', '30', '40']
 
@@ -16,6 +16,8 @@ export interface DerivedState {
   points: [number, number]
   inTiebreak: boolean
   inSuperTB: boolean
+  /** 当前抢局目标分（非抢局时为 0） */
+  tbTarget: number
   serverTeam: 0 | 1
   serverPlayerIdx: number
   serveSide: 'deuce' | 'ad'
@@ -52,14 +54,40 @@ export function winsSet(g: number, o: number, gamesPerSet: number): boolean {
   return g >= gamesPerSet && g - o >= 2
 }
 
-export function tiebreakTargetOf(fmt: FinalSetFormat): 5 | 7 | 10 {
+export function tiebreakTargetOf(fmt: FinalSetFormat): number {
   if (fmt === 'tb5') return 5
   if (fmt === 'super_tb') return 10
   return 7
 }
 
+/** 抢局决胜规则：'firstTo' 净胜 1（先到即胜），'winBy2' 净胜 2；旧字段 tbNoAd 映射为 firstTo */
+/** 读取换边规则：优先新字段，旧字段自动映射（changeEnds:false→never；整盘抢局 tbSetChangeEnds:false→tbOnly） */
+export function changeEndsRuleOf(config: MatchConfig): ChangeEndsRule {
+  if (config.changeEndsRule) return config.changeEndsRule
+  if (config.changeEnds === false) return 'never'
+  if (config.tiebreakSets === true && config.tbSetChangeEnds === false) return 'tbOnly'
+  return 'standard'
+}
+
+export function tbRuleOf(config: MatchConfig): 'winBy2' | 'firstTo' {
+  if (config.tbRule) return config.tbRule
+  return config.tbNoAd ? 'firstTo' : 'winBy2'
+}
+
+/** 抢局目标分：优先显式 tbTarget（钳制 1–99），否则按 finalSetFormat 推导 */
+export function tbTargetOf(config: MatchConfig): number {
+  const t = config.tbTarget
+  if (typeof t === 'number' && Number.isFinite(t) && t >= 1) return Math.min(99, Math.floor(t))
+  return tiebreakTargetOf(config.finalSetFormat)
+}
+
 export function winsTiebreak(p: number, o: number, target: number, tbNoAd: boolean): boolean {
   const margin = tbNoAd ? 1 : 2
+  return p >= target && p - o >= margin
+}
+
+/** 通用抢局胜负：先到 target 且净胜 margin */
+export function winsTiebreakMargin(p: number, o: number, target: number, margin: 1 | 2): boolean {
   return p >= target && p - o >= margin
 }
 
@@ -75,12 +103,22 @@ export function gameLabel(points: [number, number], w: 0 | 1, noAd: boolean): st
 
 /** 报分文字用到的词；由调用方按界面语言提供，引擎本身不依赖 i18n */
 export interface CallLabels {
+  /** 英文界面自定义抢局名称（如 "Tiebreak (to 11)"）；缺省用中文 tbCallLabel */
+  tbName?: (target: number) => string
   matchOver: string
   tiebreak: string
   deuce: string
   decidingPoint: string
   /** 发球提示，{name} 会被替换为发球员名字 */
   toServe: string
+}
+
+/** 抢局名称：按目标分显示「抢七 / 超级抢十 / 抢五 / 抢N」 */
+export function tbCallLabel(target: number): string {
+  if (target === 7) return '抢七'
+  if (target === 10) return '超级抢十'
+  if (target === 5) return '抢五'
+  return `抢${target}`
 }
 
 export const ZH_CALL_LABELS: CallLabels = {
@@ -102,7 +140,12 @@ export function scoreCallText(
   const r = (1 - s) as 0 | 1
   const serve = labels.toServe.replace('{name}', serverName)
   if (d.inTiebreak) {
-    return `${d.points[s]} - ${d.points[r]} · ${serve} · ${labels.tiebreak}`
+    const tbName = d.tbTarget === 7
+      ? labels.tiebreak
+      : labels.tbName
+        ? labels.tbName(d.tbTarget)
+        : tbCallLabel(d.tbTarget)
+    return `${d.points[s]} - ${d.points[r]} · ${serve} · ${tbName}`
   }
   const ls = gameLabel(d.points, s, noAd)
   const lr = gameLabel(d.points, r, noAd)
@@ -117,12 +160,14 @@ export function scoreCallText(
  */
 export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd): DerivedState {
   const bestOf = config.setsToWin * 2 - 1
+  const tbSets = config.tiebreakSets === true
+  const tbMargin: 1 | 2 = tbRuleOf(config) === 'firstTo' ? 1 : 2
   const setResults: SetResult[] = []
   let setIdx = 0
   let games: [number, number] = [0, 0]
   let points: [number, number] = [0, 0]
-  let inTiebreak = false
-  let tbTarget: 5 | 7 | 10 = 7
+  let inTiebreak = tbSets
+  let tbTarget: number = tbSets ? tbTargetOf(config) : 7
   let globalGames = 0
   let serveCount: [number, number] = [0, 0]
   let tbSegments: [number, number] = [0, 0]
@@ -133,11 +178,14 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   let sideFlips = 0
   let gameJustEnded = false
   let setJustEnded = false
-  const useChangeEnds = config.changeEnds ?? true
+  // 换边规则：单选四档；旧布尔字段已映射
+  const ceRule = changeEndsRuleOf(config)
+  const ceStandard = ceRule === 'standard'
+  const cePerSet = ceRule === 'perSet'
+  const ceTbOnly = ceRule === 'tbOnly'
 
   // 每次触发换边事件：提示置位 + 站位交换计数（场地图随事件立即交换）
   function markChangeEnds() {
-    if (!useChangeEnds) return
     changeEndsPending = true
     sideFlips++
   }
@@ -159,7 +207,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
     points[w]++
 
     if (inTiebreak) {
-      if (winsTiebreak(points[w], points[1 - w], tbTarget, !!config.tbNoAd)) {
+      if (winsTiebreakMargin(points[w], points[1 - w], tbTarget, tbMargin)) {
         games[w]++
         globalGames++
         serveCount[server]++
@@ -171,12 +219,17 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
           tiebreak: true,
           tbPoints: [points[0], points[1]],
         }
-        if ((games[0] + games[1]) % 2 === 1) markChangeEnds()
+        if (tbSets) {
+          // 整盘抢局：每盘换边（standard / perSet）；tbOnly / never 盘间不换
+          if (ceStandard || cePerSet) markChangeEnds()
+        } else if ((games[0] + games[1]) % 2 === 1) {
+          if (ceStandard) markChangeEnds()
+        }
         points = [0, 0]
         games = [0, 0]
         setIdx++
-        inTiebreak = false
-        tbTarget = 7
+        inTiebreak = tbSets
+        tbTarget = tbSets ? tbTargetOf(config) : 7
         tbSegments = [0, 0]
         prevServerTeam = null
         const setsWon = setResults.filter((r) => r.winner === w).length
@@ -186,7 +239,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
         }
       } else {
         const total = points[0] + points[1]
-        if (total > 0 && total % 6 === 0) markChangeEnds()
+        if (total > 0 && total % 6 === 0 && (ceStandard || ceTbOnly)) markChangeEnds()
       }
     } else {
       if (winsGame(points[w], points[1 - w], config.noAd)) {
@@ -200,7 +253,8 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
         if (winsSet(games[w], games[1 - w], config.gamesPerSet)) {
           setResults[setIdx] = { games: [games[0], games[1]], winner: w, tiebreak: false }
           setJustEnded = true
-          if ((games[0] + games[1]) % 2 === 1) markChangeEnds()
+          // 盘末：standard 按总局数奇偶；perSet 每盘必换；tbOnly / never 不换
+          if (ceStandard ? (games[0] + games[1]) % 2 === 1 : cePerSet) markChangeEnds()
           games = [0, 0]
           setIdx++
           const setsWon = setResults.filter((r) => r.winner === w).length
@@ -214,10 +268,10 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
           fmt !== 'long'
         ) {
           inTiebreak = true
-          tbTarget = tiebreakTargetOf(fmt)
+          tbTarget = fmt === config.finalSetFormat ? tbTargetOf(config) : tiebreakTargetOf(fmt)
           tbSegments = [0, 0]
           prevServerTeam = null
-        } else if ((games[0] + games[1]) % 2 === 1) {
+        } else if ((games[0] + games[1]) % 2 === 1 && ceStandard) {
           markChangeEnds()
         }
       }
@@ -253,7 +307,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   function nextWinsGame(w: 0 | 1): boolean {
     const p = points[w] + 1
     const o = points[1 - w]
-    if (inTiebreak) return winsTiebreak(p, o, tbTarget, !!config.tbNoAd)
+    if (inTiebreak) return winsTiebreakMargin(p, o, tbTarget, tbMargin)
     return winsGame(p, o, config.noAd)
   }
 
@@ -284,7 +338,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
   let breakPointFor: 0 | 1 | null = null
   if (gamePointFor !== null && gamePointFor !== serverTeam) breakPointFor = gamePointFor
 
-  const nextGameChangeEnds = active && useChangeEnds && !inTiebreak && (games[0] + games[1]) % 2 === 0
+  const nextGameChangeEnds = active && ceStandard && !inTiebreak && (games[0] + games[1]) % 2 === 0
   const startLeft = config.team0Left ?? true
   const team0Left = sideFlips % 2 === 0 ? startLeft : !startLeft
 
@@ -295,6 +349,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
     points,
     inTiebreak,
     inSuperTB: inTiebreak && tbTarget === 10,
+    tbTarget: inTiebreak ? tbTarget : 0,
     serverTeam,
     serverPlayerIdx,
     serveSide,
@@ -321,6 +376,8 @@ export interface ScoreSnapshot {
   /** 该分所在局的小分（文字）；该分结束了一局时为 null */
   points: [string, string] | null
   inTiebreak: boolean
+  /** 该分所在抢局的目标分（非抢局为 0） */
+  tbTarget: number
   matchOver: boolean
 }
 
@@ -337,7 +394,7 @@ function snapshotOf(d: DerivedState, noAd: boolean): ScoreSnapshot {
     : d.inTiebreak
       ? [String(d.points[0]), String(d.points[1])]
       : [gameLabel(d.points, 0, noAd), gameLabel(d.points, 1, noAd)]
-  return { sets, games, points, inTiebreak: d.inTiebreak, matchOver: d.matchOver }
+  return { sets, games, points, inTiebreak: d.inTiebreak, tbTarget: d.tbTarget, matchOver: d.matchOver }
 }
 
 /**

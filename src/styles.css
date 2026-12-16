@@ -2095,3 +2095,28 @@ button.ap-preview {
   border-radius: 2px;
   transition: width 0.2s ease;
 }
+
+/* 自定义抢局目标分步进器 */
+.seg.custom-target {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.seg.custom-target .custom-val {
+  min-width: 40px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 换边规则：四选项两行排列 + 详细说明 */
+.ce-seg {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+.ce-hint {
+  margin: -4px 0 8px;
+  font-size: 12px;
+}

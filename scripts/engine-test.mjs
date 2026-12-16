@@ -289,6 +289,130 @@ console.log('▶ 改赛制重放 rebaseLog')
   check('改先发球方后下一局由 A 发球', derive({ ...cfg, firstServer: 1 }, r3.log).serverTeam === 0)
 }
 
+
+// ============ 可配置抢局（目标分 / 决胜规则 / 整盘抢局） ============
+{
+  const pt = (winner) => ({ seq: 0, set: 0, game: 0, server: 0, serverPlayer: 0, receiver: 1, winner, endType: 'unknown', firstServeIn: true, lets: 0, ts: 0 })
+  const run = (log, cfg) => derive({
+    mode: 'singles', setsToWin: 1, gamesPerSet: 6, noAd: false,
+    finalSetFormat: 'tiebreak', firstServer: 0, ...cfg,
+  }, log)
+
+  // 抢十一 + 先到即胜（净胜 1）：11-10 获胜（B 得 11 分 A 得 10 分）
+  {
+    const log = Array.from({ length: 21 }, (_, i) => pt(i % 2 === 0 ? 1 : 0))
+    const d = run(log, { tiebreakSets: true, tbTarget: 11, tbRule: 'firstTo' })
+    check('抢十一先到即胜：11-10 获胜', d.matchOver === true && d.matchWinner === 1, JSON.stringify({ over: d.matchOver, w: d.matchWinner }))
+  }
+  // 抢十一 + 净胜 2：11-10 不获胜，12-10 获胜
+  {
+    const log = Array.from({ length: 21 }, (_, i) => pt(i % 2 === 0 ? 1 : 0))
+    const d = run(log, { tiebreakSets: true, tbTarget: 11, tbRule: 'winBy2' })
+    check('抢十一净胜2：11-10 不结束', d.matchOver === false && d.inTiebreak === true, JSON.stringify({ over: d.matchOver }))
+    const log2 = [...log, pt(1), pt(0), pt(1)]
+    const d2 = run(log2, { tiebreakSets: true, tbTarget: 11, tbRule: 'winBy2' })
+    check('抢十一净胜2：12-10 获胜', d2.matchOver === true && d2.matchWinner === 1, JSON.stringify({ over: d2.matchOver, w: d2.matchWinner }))
+  }
+  // 整盘抢局单抢十（净胜 2）：10-10 继续，12-10 获胜
+  {
+    const log = Array.from({ length: 20 }, (_, i) => pt(i % 2 === 0 ? 1 : 0))
+    const d = run(log, { tiebreakSets: true, tbTarget: 10, tbRule: 'winBy2' })
+    check('整盘抢十：10-10 继续', d.matchOver === false && d.inTiebreak === true, JSON.stringify({ over: d.matchOver }))
+    const log2 = [...log, pt(1), pt(1)]
+    const d2 = run(log2, { tiebreakSets: true, tbTarget: 10, tbRule: 'winBy2' })
+    check('整盘抢十：12-10 获胜', d2.matchOver === true && d2.matchWinner === 1, JSON.stringify({ over: d2.matchOver, w: d2.matchWinner, games: d2.games }))
+  }
+  // 三盘两胜每盘抢十一（先到即胜）：第 1 盘 11-0 A 胜后进第 2 盘抢局
+  {
+    const mk2 = (log) => derive({
+      mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false,
+      finalSetFormat: 'tiebreak', firstServer: 0, tiebreakSets: true, tbTarget: 11, tbRule: 'firstTo',
+    }, log)
+    const log = Array.from({ length: 11 }, () => pt(0))
+    const d = mk2(log)
+    check('三盘抢十一：第1盘 11-0 A 胜，进第 2 盘', d.matchOver === false && d.setIdx === 1 && d.setResults[0].winner === 0, JSON.stringify({ setIdx: d.setIdx, results: d.setResults }))
+    check('三盘抢十一：第2盘仍是抢局', d.inTiebreak === true, String(d.inTiebreak))
+  }
+  // 盘间换边开关：tbSetChangeEnds=false 时第 1 盘结束不提示换边
+  {
+    const mk3 = (log, tbSetChangeEnds) => derive({
+      mode: 'singles', setsToWin: 2, gamesPerSet: 6, noAd: false,
+      finalSetFormat: 'tiebreak', firstServer: 0, tiebreakSets: true, tbTarget: 11, tbRule: 'firstTo',
+      tbSetChangeEnds,
+    }, log)
+    const log = Array.from({ length: 11 }, () => pt(0))
+    const dOn = mk3(log, true)
+    const dOff = mk3(log, false)
+    check('盘间换边开启：第1盘结束提示换边', dOn.changeEndsPending === true, JSON.stringify({ pending: dOn.changeEndsPending }))
+    check('盘间换边关闭：第1盘结束不提示换边', dOff.changeEndsPending === false, JSON.stringify({ pending: dOff.changeEndsPending, left: dOff.team0Left }))
+  }
+  // 旧字段兼容：tbNoAd: true 等价 firstTo
+  {
+    const log = Array.from({ length: 11 }, () => pt(0))
+    const d = run(log, { tiebreakSets: true, tbTarget: 11, tbNoAd: true })
+    check('旧字段 tbNoAd:true 等价 firstTo：11-0 获胜', d.matchOver === true, JSON.stringify({ over: d.matchOver, w: d.matchWinner }))
+  }
+}
+
+
+// ---- 换边规则四档（changeEndsRule）----
+console.log('▶ 换边规则四档：standard / perSet / tbOnly / never')
+{
+  const base = { mode: 'singles', setsToWin: 2, gamesPerSet: 4, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0 }
+  const pt = (w, server) => ({ seq: 0, set: 0, game: 0, server, serverPlayer: 0, receiver: 1 - server, winner: w, endType: 'unknown', firstServeIn: true, lets: 0, ts: 0 })
+  // 用整盘抢局模式测抢局内每 6 分换边：目标 10，先打 6 分
+  const tbCfg = { ...base, setsToWin: 1, tiebreakSets: true, tbTarget: 10, tbRule: 'winBy2' }
+  const sixPts = Array.from({ length: 6 }, (_, i) => pt(i % 2, i % 2))
+  const dStd = derive({ ...tbCfg, changeEndsRule: 'standard' }, sixPts)
+  check('standard：抢局 6 分后换边', dStd.changeEndsPending === true)
+  const dTbOnly = derive({ ...tbCfg, changeEndsRule: 'tbOnly' }, sixPts)
+  check('tbOnly：抢局 6 分后换边', dTbOnly.changeEndsPending === true)
+  const dPerSet = derive({ ...tbCfg, changeEndsRule: 'perSet' }, sixPts)
+  check('perSet：抢局 6 分后不换边', dPerSet.changeEndsPending === false)
+  const dNever = derive({ ...tbCfg, changeEndsRule: 'never' }, sixPts)
+  check('never：抢局 6 分后不换边', dNever.changeEndsPending === false)
+
+  // 常规盘奇数局后：gamesPerSet=4，打满第 1 局（4 分，A 得 4 分）→ 第 1 局结束（奇数局）换边
+  const gamePts = Array.from({ length: 4 }, () => pt(0, 0))
+  const gStd = derive({ ...base, changeEndsRule: 'standard' }, gamePts)
+  check('standard：第 1 局（奇数）后换边', gStd.changeEndsPending === true)
+  const gPerSet = derive({ ...base, changeEndsRule: 'perSet' }, gamePts)
+  check('perSet：第 1 局后不换边', gPerSet.changeEndsPending === false)
+  const gTbOnly = derive({ ...base, changeEndsRule: 'tbOnly' }, gamePts)
+  check('tbOnly：局末不换边', gTbOnly.changeEndsPending === false)
+  const gNever = derive({ ...base, changeEndsRule: 'never' }, gamePts)
+  check('never：局末不换边', gNever.changeEndsPending === false)
+
+  // 盘末：2 盘制第 1 盘 3-0（总局数 3，奇数）→ standard/perSet 盘末换边；never 不换。
+  // 注意不能用 setsToWin:1 —— 比赛结束后换边提示会被抑制（active=false），符合既有设计。
+  const setPts = Array.from({ length: 12 }, (_, i) => pt(0, Math.floor(i / 4) % 2))
+  const sStd = derive({ mode: 'singles', setsToWin: 2, gamesPerSet: 3, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, changeEndsRule: 'standard' }, setPts)
+  check('standard：盘末总局数奇数换边', sStd.setJustEnded && sStd.changeEndsPending === true)
+  const sPerSet = derive({ mode: 'singles', setsToWin: 2, gamesPerSet: 3, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, changeEndsRule: 'perSet' }, setPts)
+  check('perSet：盘末（奇数局）换边', sPerSet.setJustEnded && sPerSet.changeEndsPending === true)
+  const sNever = derive({ mode: 'singles', setsToWin: 2, gamesPerSet: 3, noAd: false, finalSetFormat: 'tiebreak', firstServer: 0, changeEndsRule: 'never' }, setPts)
+  check('never：盘末不换边', sNever.setJustEnded && sNever.changeEndsPending === false)
+
+  // 旧字段映射
+  const dOldOff = derive({ ...base, changeEnds: false }, gamePts)
+  check('旧字段 changeEnds:false → never', dOldOff.changeEndsPending === false)
+  const dOldTb = derive({ ...tbCfg, tbSetChangeEnds: false }, sixPts)
+  check('旧字段 整盘抢局 tbSetChangeEnds:false → 盘内仍每 6 分换（tbOnly）', dOldTb.changeEndsPending === true)
+
+  // 盘末换边（整盘抢局）：第 1 盘结束 → standard/perSet 换，tbOnly/never 不换
+  // （setsToWin:2，避免 1 盘制赢盘即整场结束、换边提示被 matchOver 抑制）
+  const tbWin = Array.from({ length: 10 }, () => pt(0, 0))
+  const tCfg = { ...tbCfg, setsToWin: 2 }
+  const t1Std = derive({ ...tCfg, changeEndsRule: 'standard' }, tbWin)
+  check('standard：整盘抢局盘末换边', t1Std.setJustEnded && t1Std.changeEndsPending === true)
+  const t1PerSet = derive({ ...tCfg, changeEndsRule: 'perSet' }, tbWin)
+  check('perSet：整盘抢局盘末换边', t1PerSet.setJustEnded && t1PerSet.changeEndsPending === true)
+  const t1TbOnly = derive({ ...tCfg, changeEndsRule: 'tbOnly' }, tbWin)
+  check('tbOnly：整盘抢局盘末不换边', t1TbOnly.setJustEnded && t1TbOnly.changeEndsPending === false)
+  const t1Never = derive({ ...tCfg, changeEndsRule: 'never' }, tbWin)
+  check('never：整盘抢局盘末不换边', t1Never.setJustEnded && t1Never.changeEndsPending === false)
+}
+
 await server.close()
 console.log('\n' + '='.repeat(50))
 console.log(fails === 0 ? '✅ 引擎回归全部通过' : `❌ ${fails} 项未通过`)

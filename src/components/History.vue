@@ -136,7 +136,7 @@ function hasPointScore(snap: Snap | undefined): boolean {
         <span class="hi-sub">
           <span>{{ t('scoring.colSets') }} {{ snap?.sets[0] ?? 0 }}-{{ snap?.sets[1] ?? 0 }}</span>
           <span>{{ t('scoring.colGames') }} {{ snap?.games[0] ?? 0 }}-{{ snap?.games[1] ?? 0 }}</span>
-          <span v-if="snap?.inTiebreak" class="hi-tb-badge">{{ t('history.tiebreakTag') }}</span>
+          <span v-if="snap?.inTiebreak" class="hi-tb-badge">{{ snap.tbTarget === 7 ? t('history.tiebreakTag') : t('history.tiebreakTagN', { n: snap.tbTarget }) }}</span>
         </span>
         </component>
       </template>

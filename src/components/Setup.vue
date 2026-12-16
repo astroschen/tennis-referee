@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useStore } from '../store'
 import { presetSummary, t, teamSideLabel } from '../i18n'
-import type { FormatPreset, MatchConfig, Mode, Player } from '../types'
+import { changeEndsRuleOf, tiebreakTargetOf } from '../engine'
+import type { ChangeEndsRule, FormatPreset, MatchConfig, Mode, Player } from '../types'
 import PlayerEditor, { type PlayerDraft } from './PlayerEditor.vue'
 
 const store = useStore()
@@ -29,18 +30,20 @@ const players = ref<PlayerDraft[]>(toDraft(DEFAULT_PLAYERS_SINGLES))
 const setsToWin = ref(2)
 const gamesPerSet = ref(6)
 const noAd = ref(false)
-const tbNoAd = ref(false)
+const tbRule = ref<'winBy2' | 'firstTo'>('winBy2')
+const tbTarget = ref(7)
+const tiebreakSets = ref(false)
+const changeEndsRule = ref<ChangeEndsRule>('standard')
 const finalSetFormat = ref<MatchConfig['finalSetFormat']>('tiebreak')
 const firstServer = ref<0 | 1>(0)
 const firstServerPlayer = ref<[number, number]>([0, 0])
 const team0Left = ref(true)
-const changeEnds = ref(true)
 const toast = ref('')
 // 折叠区：更多规则 / 预设赛制（保持首屏精简）
 const moreOpen = ref(false)
 const presetsOpen = ref(false)
 const newPresetOpen = ref(false)
-// 长盘没有抢五/抢七/抢十，抢分制决胜规则不适用
+// 长盘没有抢局目标分/决胜规则，不适用
 const tbRuleApplies = computed(() => finalSetFormat.value !== 'long')
 
 function currentFormat(): FormatPreset['config'] {
@@ -49,9 +52,11 @@ function currentFormat(): FormatPreset['config'] {
     setsToWin: setsToWin.value,
     gamesPerSet: gamesPerSet.value,
     noAd: noAd.value,
-    tbNoAd: tbNoAd.value,
+    tbRule: tbRule.value,
+    tbTarget: tbTarget.value,
+    tiebreakSets: tiebreakSets.value,
     finalSetFormat: finalSetFormat.value,
-    changeEnds: changeEnds.value,
+    changeEndsRule: changeEndsRule.value,
   }
 }
 
@@ -63,16 +68,35 @@ function applyFormat(f: FormatPreset['config']) {
   setsToWin.value = f.setsToWin
   gamesPerSet.value = f.gamesPerSet
   noAd.value = f.noAd
-  tbNoAd.value = f.tbNoAd ?? false
+  tbRule.value = f.tbRule ?? 'winBy2'
+  tbTarget.value = typeof f.tbTarget === 'number' && f.tbTarget >= 1 ? f.tbTarget : tiebreakTargetOf(f.finalSetFormat)
+  tiebreakSets.value = f.tiebreakSets ?? false
   finalSetFormat.value = f.finalSetFormat
-  changeEnds.value = f.changeEnds ?? true
+  changeEndsRule.value = f.changeEndsRule ?? changeEndsRuleOf({ ...f, tiebreakSets: f.tiebreakSets ?? false } as MatchConfig)
 }
 
 function formatSummary(): string {
   const base = presetSummary(currentFormat())
   const ad = noAd.value ? t('format.noAdLong') : t('format.adLong')
-  const tb = tbRuleApplies.value ? (tbNoAd.value ? t('format.tbNoAd') : t('format.tbWinBy2')) : ''
+  // 整盘抢局时 presetSummary 已含目标分与决胜规则，不再重复追加
+  const tb = tbRuleApplies.value && !tiebreakSets.value
+    ? tbRule.value === 'firstTo' ? t('format.tbNoAd') : t('format.tbWinBy2')
+    : ''
   return [base, ad, tb].filter(Boolean).join(' · ')
+}
+
+// 换边规则的可读说明（随所选规则变化）
+function changeEndsHint(): string {
+  switch (changeEndsRule.value) {
+    case 'standard':
+      return t('format.ceHintStandard')
+    case 'perSet':
+      return t('format.ceHintPerSet')
+    case 'tbOnly':
+      return t('format.ceHintTbOnly')
+    case 'never':
+      return t('format.ceHintNever')
+  }
 }
 
 function switchMode(m: Mode) {
@@ -146,12 +170,14 @@ function start() {
       setsToWin: setsToWin.value,
       gamesPerSet: gamesPerSet.value,
       noAd: noAd.value,
-      tbNoAd: tbNoAd.value,
+      tbRule: tbRule.value,
+      tbTarget: tbTarget.value,
+      tiebreakSets: tiebreakSets.value,
       finalSetFormat: finalSetFormat.value,
       firstServer: firstServer.value,
       firstServerPlayer: [firstServerPlayer.value[0], firstServerPlayer.value[1]],
       team0Left: team0Left.value,
-      changeEnds: changeEnds.value,
+      changeEndsRule: changeEndsRule.value,
     },
     built
   )
@@ -186,43 +212,70 @@ function start() {
           <button :class="{ on: setsToWin === 2 }" @click="setsToWin = 2">{{ t('format.set2') }}</button>
           <button :class="{ on: setsToWin === 3 }" @click="setsToWin = 3">{{ t('format.set3') }}</button>
         </div>
-        <label class="form-label">{{ t('format.gamesLabelTb', { n: gamesPerSet }) }}</label>
-        <div class="seg">
-          <button :class="{ on: gamesPerSet === 3 }" @click="gamesPerSet = 3">{{ t('format.first3') }}</button>
-          <button :class="{ on: gamesPerSet === 4 }" @click="gamesPerSet = 4">{{ t('format.first4') }}</button>
-          <button :class="{ on: gamesPerSet === 6 }" @click="gamesPerSet = 6">{{ t('format.first6') }}</button>
-        </div>
+        <template v-if="!tiebreakSets">
+          <label class="form-label">{{ t('format.gamesLabelTb', { n: gamesPerSet }) }}</label>
+          <div class="seg">
+            <button :class="{ on: gamesPerSet === 3 }" @click="gamesPerSet = 3">{{ t('format.first3') }}</button>
+            <button :class="{ on: gamesPerSet === 4 }" @click="gamesPerSet = 4">{{ t('format.first4') }}</button>
+            <button :class="{ on: gamesPerSet === 6 }" @click="gamesPerSet = 6">{{ t('format.first6') }}</button>
+          </div>
+        </template>
         <label class="form-label">{{ t('format.adLabel') }}</label>
         <div class="seg">
           <button :class="{ on: !noAd }" @click="noAd = false">{{ t('format.adLong') }}</button>
           <button :class="{ on: noAd }" @click="noAd = true">{{ t('format.noAdLong') }}</button>
         </div>
-        <label class="form-label">{{ t('format.finalLabel') }}{{ setsToWin === 1 ? t('format.finalOnly') : '' }}</label>
+        <label class="form-label">{{ t('format.tbSetsLabel') }}</label>
         <div class="seg">
-          <button :class="{ on: finalSetFormat === 'tb5' }" @click="finalSetFormat = 'tb5'">{{ t('format.tb5') }}</button>
-          <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">{{ t('format.tb7') }}</button>
-          <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">{{ t('format.superTb10') }}</button>
-          <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">{{ t('format.long2') }}</button>
+          <button :class="{ on: !tiebreakSets }" @click="tiebreakSets = false">{{ t('format.tbSetsOff') }}</button>
+          <button :class="{ on: tiebreakSets }" @click="tiebreakSets = true">{{ t('format.tbSetsOn') }}</button>
         </div>
+        <template v-if="tiebreakSets">
+          <p class="hint">{{ t('format.tbSetsHint') }}</p>
+          <label class="form-label">{{ t('format.tbTargetLabel') }}</label>
+          <div class="seg">
+            <button :class="{ on: tbTarget === 7 }" @click="tbTarget = 7">{{ t('format.tb7Short') }}</button>
+            <button :class="{ on: tbTarget === 10 }" @click="tbTarget = 10">{{ t('format.superTb') }}</button>
+            <button :class="{ on: tbTarget === 11 }" @click="tbTarget = 11">{{ t('format.tb11') }}</button>
+            <button :class="{ on: tbTarget !== 7 && tbTarget !== 10 && tbTarget !== 11 }" @click="tbTarget = 5">{{ t('format.custom') }}</button>
+          </div>
+          <div v-if="tbTarget !== 7 && tbTarget !== 10 && tbTarget !== 11" class="seg custom-target">
+            <button type="button" @click="tbTarget = Math.max(1, tbTarget - 1)">−</button>
+            <span class="custom-val">{{ tbTarget }}</span>
+            <button type="button" @click="tbTarget = Math.min(99, tbTarget + 1)">＋</button>
+          </div>
+        </template>
+        <template v-else>
+          <label class="form-label">{{ t('format.finalLabel') }}{{ setsToWin === 1 ? t('format.finalOnly') : '' }}</label>
+          <div class="seg">
+            <button :class="{ on: finalSetFormat === 'tb5' }" @click="finalSetFormat = 'tb5'">{{ t('format.tb5') }}</button>
+            <button :class="{ on: finalSetFormat === 'tiebreak' }" @click="finalSetFormat = 'tiebreak'">{{ t('format.tb7') }}</button>
+            <button :class="{ on: finalSetFormat === 'super_tb' }" @click="finalSetFormat = 'super_tb'">{{ t('format.superTb10') }}</button>
+            <button :class="{ on: finalSetFormat === 'long' }" @click="finalSetFormat = 'long'">{{ t('format.long2') }}</button>
+          </div>
+        </template>
 
         <button class="fold-toggle" type="button" @click="moreOpen = !moreOpen">
           <span class="fold-arrow" :class="{ open: moreOpen }">▸</span>{{ t('setup.moreRules') }}
           <span v-if="!moreOpen" class="fold-summary">{{ tbRuleApplies ? presetSummary(currentFormat()) : '' }}</span>
         </button>
         <template v-if="moreOpen">
-          <p v-if="!tbRuleApplies" class="hint">{{ t('setup.moreRulesHint') }}</p>
-          <template v-else>
+          <p v-if="!tbRuleApplies && !tiebreakSets" class="hint">{{ t('setup.moreRulesHint') }}</p>
+          <template v-if="tbRuleApplies || tiebreakSets">
             <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
             <div class="seg">
-              <button :class="{ on: !tbNoAd }" @click="tbNoAd = false">{{ t('format.tbWinBy2') }}</button>
-              <button :class="{ on: tbNoAd }" @click="tbNoAd = true">{{ t('format.tbNoAd') }}</button>
+              <button :class="{ on: tbRule === 'winBy2' }" @click="tbRule = 'winBy2'">{{ t('format.tbWinBy2') }}</button>
+              <button :class="{ on: tbRule === 'firstTo' }" @click="tbRule = 'firstTo'">{{ t('format.tbNoAd') }}</button>
             </div>
           </template>
           <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
-          <div class="seg">
-            <button :class="{ on: changeEnds }" @click="changeEnds = true">{{ t('format.changeEndsOn') }}</button>
-            <button :class="{ on: !changeEnds }" @click="changeEnds = false">{{ t('format.changeEndsOff') }}</button>
+          <div class="seg ce-seg">
+            <button :class="{ on: changeEndsRule === 'standard' }" @click="changeEndsRule = 'standard'">{{ t('format.ceStandard') }}</button>
+            <button :class="{ on: changeEndsRule === 'perSet' }" @click="changeEndsRule = 'perSet'">{{ t('format.cePerSet') }}</button>
+            <button :class="{ on: changeEndsRule === 'tbOnly' }" @click="changeEndsRule = 'tbOnly'">{{ t('format.ceTbOnly') }}</button>
+            <button :class="{ on: changeEndsRule === 'never' }" @click="changeEndsRule = 'never'">{{ t('format.ceNever') }}</button>
           </div>
+          <p class="hint ce-hint">{{ changeEndsHint() }}</p>
           <label class="form-label">{{ t('setup.pure') }}</label>
           <div class="seg">
             <button :class="{ on: !store.pureMode }" @click="store.setPureMode(false)">{{ t('common.off') }}</button>
