@@ -76,10 +76,10 @@ const letterBtn = await page.$('.letter-actions .btn')
 if (letterBtn) await letterBtn.click()
 await sleep(200)
 
-// 新用户默认浅色主题
+// 新用户默认暗色主题
 const themeDefault = await page.evaluate(() => document.documentElement.dataset.theme)
-console.log(`  ${themeDefault === 'light' ? '✅' : '❌'} 无本地存储时默认浅色主题（实际 ${themeDefault}）`)
-if (themeDefault !== 'light') errors.push('默认主题不是浅色: ' + themeDefault)
+console.log(`  ${themeDefault === 'dark' ? '✅' : '❌'} 无本地存储时默认暗色主题（实际 ${themeDefault}）`)
+if (themeDefault !== 'dark') errors.push('默认主题不是暗色: ' + themeDefault)
 
 console.log('▶ Step 1 赛制')
 await assertVisible('.setup', 'Setup 页面')
@@ -265,7 +265,7 @@ if (!parsed || parsed.version !== 1) errors.push('导出 JSON 非法')
 await shot('11-more')
 
 console.log('▶ 浅色主题')
-// 默认已是浅色；点击开关切到深色再切回来验证双向生效
+// 默认已是暗色；点击开关切到浅色再切回来验证双向生效
 const themeBeforeToggle = await page.evaluate(() => document.documentElement.dataset.theme)
 await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.switch-row')]
@@ -273,11 +273,17 @@ await page.evaluate(() => {
 })
 await sleep(400)
 const theme = await page.evaluate(() => document.documentElement.dataset.theme)
-console.log(`  ${themeBeforeToggle === 'light' ? '✅' : '❌'} 进入更多页时为浅色（默认，实际 ${themeBeforeToggle}）`)
-if (themeBeforeToggle !== 'light') errors.push('默认浅色主题失败: ' + themeBeforeToggle)
-console.log(`  ${theme === 'dark' ? '✅' : '❌'} 关闭浅色开关后为深色（实际 ${theme}）`)
-if (theme !== 'dark') errors.push('切换到深色失败')
+console.log(`  ${themeBeforeToggle === 'dark' ? '✅' : '❌'} 进入更多页时为暗色（默认，实际 ${themeBeforeToggle}）`)
+if (themeBeforeToggle !== 'dark') errors.push('默认暗色主题失败: ' + themeBeforeToggle)
+console.log(`  ${theme === 'light' ? '✅' : '❌'} 打开浅色开关后为浅色（实际 ${theme}）`)
+if (theme !== 'light') errors.push('切换到浅色失败')
 await shot('12-light-theme')
+// 切回暗色继续后续流程（默认态）
+await page.evaluate(() => {
+  const rows = [...document.querySelectorAll('.switch-row')]
+  rows.find((e) => e.textContent.includes('浅色'))?.querySelector('input')?.click()
+})
+await sleep(300)
 await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.switch-row')]
   rows.find((e) => e.textContent.includes('浅色'))?.querySelector('input')?.click()

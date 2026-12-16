@@ -319,7 +319,7 @@ function loadPersisted(): Persisted {
     data: null,
     uiMode: 'quick',
     speechOn: false,
-    theme: 'light',
+    theme: 'dark',
     autoSheet: false,
     lang: 'zh',
     archive: [],
@@ -365,8 +365,8 @@ function loadPersisted(): Persisted {
       data,
       uiMode: state.uiMode === 'detailed' ? 'detailed' : 'quick',
       speechOn: !!state.speechOn,
-      // 默认浅色、默认不自动弹抽屉；已有用户保存的偏好照旧保留
-      theme: state.theme === 'dark' ? 'dark' : 'light',
+      // 默认暗色、默认不自动弹抽屉；已有用户保存的偏好照旧保留
+      theme: state.theme === 'light' ? 'light' : 'dark',
       autoSheet: state.autoSheet === true,
       lang: state.lang === 'en' ? 'en' : 'zh',
       archive: archive.slice(0, ARCHIVE_LIMIT),

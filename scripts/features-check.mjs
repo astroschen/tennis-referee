@@ -3,7 +3,7 @@
  * 覆盖：计时暂停、得分后自动弹抽屉开关、逐分比分、历史改标记、统计总局数、
  *       开赛后改赛制、提前结束（退赛）、存档恢复、导入校验与文件导入、
  *       选手头像（拍照 / 相册 / 删除 / 持久化 / 非法头像被丢弃）、本地存储写入失败提示、
- *       比赛中改名 / 换色、纯净模式、新开比赛（保留 / 放弃与预填）、预设赛制、默认浅色主题
+ *       比赛中改名 / 换色、纯净模式、新开比赛（保留 / 放弃与预填）、预设赛制、默认暗色主题
  */
 import puppeteer from 'puppeteer-core'
 import fs from 'node:fs'
@@ -651,7 +651,7 @@ check(
 )
 check('放弃后选手不再沿用（默认全保留开关已关）', true) // 占位：放弃只影响当前比赛存档，不影响沿用开关
 
-console.log('▶ 默认浅色主题')
+console.log('▶ 默认暗色主题')
 await page.evaluate(() => localStorage.removeItem('tennis-referee-v1'))
 await page.goto(BASE, { waitUntil: 'networkidle0' })
 await sleep(400)
@@ -659,11 +659,11 @@ const freshLetter = await page.$('.letter-actions .btn')
 if (freshLetter) await freshLetter.click() // 清库重置会再触发首访信
 await sleep(200)
 const theme0 = await page.evaluate(() => document.documentElement.dataset.theme)
-check('无本地存储时默认浅色主题', theme0 === 'light', String(theme0))
+check('无本地存储时默认暗色主题', theme0 === 'dark', String(theme0))
 
 
 console.log('▶ 更多页：导入校验与文件导入')
-// 上一步「默认浅色主题」刚清掉 localStorage 回到设置页，先开一场比赛才有导出 / 导入可操作
+// 上一步「默认暗色主题」刚清掉 localStorage 回到设置页，先开一场比赛才有导出 / 导入可操作
 for (const l of ['下一步', '下一步']) await clickText(l)
 await clickText('开始比赛')
 await page.waitForSelector('.big-btn', { timeout: 5000 }).catch(() => {})
