@@ -37,7 +37,7 @@
 
 | 数据 | 现在就能用 |
 | --- | --- |
-| ![数据：没网也能用，数据只在你手里](./docs/images/feature-data.jpg) | **在线体验**：<https://astroschen.github.io/tennis-referee/><br><br>手机、平板、电脑浏览器打开即用，不用安装；可以「添加到主屏幕」，没网也能记分。<br><br>单打 / 双打 · 1 盘 / 3 盘 / 5 盘 · 抢七 / 超级抢十 / 长盘 · 占先 / 无占先 |
+| ![数据：没网也能用，数据只在你手里](./docs/images/feature-data.jpg) | **在线体验**：<https://astroschen.github.io/tennis-referee/><br><br>手机、平板、电脑浏览器打开即用，不用安装；可以「添加到主屏幕」，没网也能记分。<br><br>单打 / 双打 · 1 盘 / 3 盘 / 5 盘 · 抢五 / 抢七 / 超级抢十 / 长盘 · 占先 / 无占先 |
 
 ---
 
@@ -73,9 +73,11 @@
 - **三步向导**：1 赛制 → 2 选手 → 3 开赛
 - **单打 / 双打** 切换，双打可分别指定 A、B 两队的**先发球员**
 - **赛制**：1 盘决胜 / 3 盘 2 胜 / 5 盘 3 胜
-- **每盘局数**：先胜 4 局 / 先胜 6 局
+- **每盘局数**：先胜 3 局 / 先胜 4 局 / 先胜 6 局
 - **占先规则**：占先制（AD） / 无占先（平分决胜一分）
-- **决胜盘格式**：抢七(7分) / 超级抢十(10分) / 长盘(净胜 2 局)；1 盘决胜时同样可选
+- **决胜盘格式**：抢五(5分) / 抢七(7分) / 超级抢十(10分) / 长盘(净胜 2 局)；1 盘决胜时同样可选
+- **抢分制决胜规则**：净胜 2 分 / 1 分决胜（平分一分定胜负），适用于抢五 / 抢七 / 超级抢十（长盘自动隐藏）
+- **换边规则**：按规则换边（奇数局 / 抢局每 6 分）或不换边
 - **预设赛制**：把常用赛制保存为预设，新开比赛一键套用
 - **纯净模式**：只记比分，不记得分方式、不出技术统计（设置页或更多页可开）
 - **先发球队** 与 **场地站位**（A 方在左半场或右半场）
@@ -211,6 +213,7 @@ npm run preview
 ├─────────────────────────────────────────────────────┤
 │  视图层 (Vue 3 SFC)                                  │
 │  Setup / Scoring / Court / Stats / History / More    │
+│  PlayerEditor / AvatarPicker / NavBar               │
 │  LetterModal / SupportSheet / FabMenu（支持作者）     │
 │  i18n.ts → t(key)：全部界面文案（中 / 英）            │
 ├─────────────────────────────────────────────────────┤
@@ -330,8 +333,8 @@ tennis-referee/
 `engine.ts` 是不含任何框架依赖的纯函数模块，处理：
 
 - 占先制（AD）与无占先（平分决胜一分）
-- 6-6 抢七 / 超级抢十 / 长盘决胜
-- 抢七 1-2-2 发球轮转、抢七每 6 分换边
+- 6-6 抢五 / 抢七 / 超级抢十 / 长盘决胜；抢分制可选净胜 2 分或 1 分决胜
+- 抢七 1-2-2 发球轮转、抢局每 6 分换边（可配置不换边）
 - 奇数局后换边（第 1、3、5…局）
 - 双打各队先发球员轮转
 - 局点 / 盘点 / 赛点 / 破发点 / 决胜分判定
@@ -388,7 +391,9 @@ tennis-referee/
     "setsToWin": 2,
     "gamesPerSet": 6,
     "noAd": false,              // true = 无占先
-    "finalSetFormat": "tiebreak", // 'tiebreak' | 'super_tb' | 'long'
+    "finalSetFormat": "tiebreak", // 'tb5' | 'tiebreak' | 'super_tb' | 'long'
+    "tbNoAd": false,            // 可选：抢分制 1 分决胜（平分一分定胜负）
+    "changeEnds": true,         // 可选：是否按规则换边（奇数局 / 抢局每 6 分）
     "firstServer": 0,           // 0 = A 方先发
     "firstServerPlayer": [1, 0],// 双打：A队第2位、B队第1位先发
     "team0Left": true           // 开赛时 A 方是否在左半场
@@ -431,13 +436,13 @@ tennis-referee/
 }
 ```
 
-> `ended` / `pausedAt` / `pausedTotal` / `players[].avatar` 都是可选字段，React 版与旧版导出的 JSON 没有它们也能正常导入。
+> `ended` / `pausedAt` / `pausedTotal` / `players[].avatar` / `config.tbNoAd` / `config.changeEnds` 都是可选字段，React 版与旧版导出的 JSON 没有它们也能正常导入（缺省按各自默认值处理）。
 
 ### 导入规则
 
 - 接受顶层为比赛数据，或包在 `{ data: {...} }` 里
 - `version` 必须为 `1`
-- `config` 各字段必须类型与取值合法（`setsToWin` 1–5、`gamesPerSet` 1–20、`finalSetFormat` 为三种之一等）
+- `config` 各字段必须类型与取值合法（`setsToWin` 1–5、`gamesPerSet` 1–20、`finalSetFormat` 为四种之一等；`tbNoAd` / `changeEnds` 可选，需为布尔值）
 - `players` 数量必须匹配模式（单打 2 人 / 双打 4 人），颜色必须在 8 色调色板内
 - `avatar` 只接受 `data:image/jpeg|png|webp;base64,…` 且不超过 200 000 字符；格式不对或超限的头像直接丢弃，不影响整份数据导入
 - `log` 中 `winner`、`server` 必须是 0 或 1
@@ -475,7 +480,7 @@ npm run test:features  # 新功能（暂停/改赛制/退赛/存档/历史改标
 
 | 套件 | 覆盖 |
 | --- | --- |
-| `engine-test` | 占先/AD 判定、no-ad 决胜分与报分、发球方交替、奇数局换边与站位交换、6-6 抢七、双打先发球员轮转、提前结束、逐分比分快照、改赛制重放、旧数据缺省兼容 |
+| `engine-test` | 占先/AD 判定、no-ad 决胜分与报分、发球方交替、奇数局换边与站位交换、抢五 / 抢七 / 超级抢十 / 长盘、抢分制 1 分决胜、可配置换边、双打先发球员轮转、提前结束、逐分比分快照、改赛制重放、旧数据缺省兼容 |
 | `e2e-check` | 三步向导（1 赛制 → 2 选手 → 3 开赛）、单打队伍标签、记分、补标记抽屉不自动消失、擦网计数、撤销、14 项统计、逐分历史、导出 JSON 合法性、主题切换、导入往返、刷新持久化、默认暗色、iPad/手机视口 |
 | `doubles-check` | 双打 4 卡布局、A/B 队先发球员选择、双打队名渲染、换边后站位自动交换 |
 | `compat-check` | React 版写入的 localStorage 被 Vue 版正确读取（双打/主题/uiMode/team0Left 全部还原） |
