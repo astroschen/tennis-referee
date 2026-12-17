@@ -364,11 +364,13 @@ function fmtTime(ts: number): string {
           <button :class="{ on: cfg.finalSetFormat === 'long' }" @click="cfg.finalSetFormat = 'long'">{{ t('format.long') }}</button>
         </div>
       </template>
-      <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
-      <div class="seg">
-        <button :class="{ on: cfg.tbRule === 'winBy2' }" @click="cfg.tbRule = 'winBy2'">{{ t('format.tbWinBy2') }}</button>
-        <button :class="{ on: cfg.tbRule === 'firstTo' }" @click="cfg.tbRule = 'firstTo'">{{ t('format.tbNoAd') }}</button>
-      </div>
+      <template v-if="cfg.tiebreakSets || cfg.finalSetFormat !== 'long'">
+        <label class="form-label">{{ t('format.tbRuleLabel') }}</label>
+        <div class="seg">
+          <button :class="{ on: cfg.tbRule === 'winBy2' }" @click="cfg.tbRule = 'winBy2'">{{ t('format.tbWinBy2') }}</button>
+          <button :class="{ on: cfg.tbRule === 'firstTo' }" @click="cfg.tbRule = 'firstTo'">{{ t('format.tbNoAd') }}</button>
+        </div>
+      </template>
       <label class="form-label">{{ t('format.changeEndsLabel') }}</label>
       <div class="seg ce-seg">
         <button :class="{ on: cfg.changeEndsRule === 'standard' }" @click="cfg.changeEndsRule = 'standard'">{{ t('format.ceStandard') }}</button>

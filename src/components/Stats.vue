@@ -146,7 +146,5 @@ function leader(m: Metric): 0 | 1 | null {
         </div>
       </div>
     </div>
-
-    <p v-if="data.log.length === 0" class="hint">{{ t('stats.empty') }}</p>
   </div>
 </template>

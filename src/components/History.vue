@@ -183,6 +183,13 @@ function hasPointScore(snap: Snap | undefined): boolean {
             <button
               class="chip action"
               :disabled="editing.lets === 0"
+              @click="store.updatePoint(editing.seq, { lets: Math.max(0, editing.lets - 1) })"
+            >
+              {{ t('scoring.letMinus') }}
+            </button>
+            <button
+              class="chip action"
+              :disabled="editing.lets === 0"
               @click="store.updatePoint(editing.seq, { lets: 0 })"
             >
               {{ t('history.clearLets') }}

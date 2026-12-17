@@ -343,7 +343,7 @@ function winnerName(w: 0 | 1): string {
       </div>
       <div
         v-for="(row, team) in rows"
-        :key="t"
+        :key="team"
         class="sb-row"
         :class="{
           serving: d.serverTeam === team,
