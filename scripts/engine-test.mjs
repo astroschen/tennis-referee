@@ -167,6 +167,16 @@ console.log('▶ 超级抢十受 tbNoAd 控制')
   check('超级抢十 tbNoAd=false 时 9-9 不触发决胜分', d99Std.decidingPoint === false)
   const d99NoAd = derive({ ...cfg, tbNoAd: true }, log)
   check('超级抢十 tbNoAd=true 时 9-9 触发决胜分', d99NoAd.decidingPoint === true)
+  check(
+    '超级抢十 1 分决胜时 9-9 报分含「决胜分」',
+    scoreCallText(d99NoAd, false, 'A').includes('9 - 9') && scoreCallText(d99NoAd, false, 'A').endsWith('· 决胜分'),
+    scoreCallText(d99NoAd, false, 'A')
+  )
+  check(
+    '超级抢十净胜 2 分时 9-9 报分不含「决胜分」',
+    !scoreCallText(d99Std, false, 'A').includes('决胜分'),
+    scoreCallText(d99Std, false, 'A')
+  )
 
   const log109 = [...log, mkPoint(++seq, 0, d99NoAd.serverTeam)]
   const d109Std = derive({ ...cfg, tbNoAd: false }, log109)

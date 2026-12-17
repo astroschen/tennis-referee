@@ -7,6 +7,8 @@ export interface SetResult {
   winner: 0 | 1 | null
   tiebreak: boolean
   tbPoints?: [number, number]
+  /** 抢局目标分（用于显示「抢七 / 抢11」等名称） */
+  tbTarget?: number
 }
 
 export interface DerivedState {
@@ -145,7 +147,9 @@ export function scoreCallText(
       : labels.tbName
         ? labels.tbName(d.tbTarget)
         : tbCallLabel(d.tbTarget)
-    return `${d.points[s]} - ${d.points[r]} · ${serve} · ${tbName}`
+    const call = `${d.points[s]} - ${d.points[r]} · ${serve} · ${tbName}`
+    // 1 分决胜的抢局：平分（如 9-9）下一分直接决定胜负，与无占先 40-40 一样报「决胜分」
+    return d.decidingPoint ? `${call} · ${labels.decidingPoint}` : call
   }
   const ls = gameLabel(d.points, s, noAd)
   const lr = gameLabel(d.points, r, noAd)
@@ -218,6 +222,7 @@ export function derive(config: MatchConfig, log: PointRecord[], ended?: MatchEnd
           winner: w,
           tiebreak: true,
           tbPoints: [points[0], points[1]],
+          tbTarget,
         }
         if (tbSets) {
           // 整盘抢局：每盘换边（standard / perSet）；tbOnly / never 盘间不换

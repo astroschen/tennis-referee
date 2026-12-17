@@ -118,7 +118,11 @@ function leader(m: Metric): 0 | 1 | null {
         <span>{{ t('stats.setN', { n: i + 1 }) }}</span>
         <span>
           {{ r.games[0] }} - {{ r.games[1] }}
-          <template v-if="r.tiebreak && r.tbPoints">{{ t('stats.tb', { a: r.tbPoints[0], b: r.tbPoints[1] }) }}</template>
+          <template v-if="r.tiebreak && r.tbPoints">{{
+            r.tbTarget === undefined || r.tbTarget === 7
+              ? t('stats.tb', { a: r.tbPoints[0], b: r.tbPoints[1] })
+              : t('stats.tbN', { n: r.tbTarget, a: r.tbPoints[0], b: r.tbPoints[1] })
+          }}</template>
         </span>
         <span :style="{ color: r.winner === 0 ? c1.main : c2.main }">
           {{ t('stats.won', { name: teamName(data.players, r.winner as 0 | 1, doubles) }) }}

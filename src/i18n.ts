@@ -7,7 +7,7 @@
  */
 import { ref } from 'vue'
 import type { EndType, FormatPreset, MatchConfig, MatchEnd, Mode } from './types'
-import { ZH_CALL_LABELS, type CallLabels } from './engine'
+import { changeEndsRuleOf, tbRuleOf, tbTargetOf, ZH_CALL_LABELS, type CallLabels } from './engine'
 
 export type Lang = 'zh' | 'en'
 
@@ -83,6 +83,8 @@ const zh = {
   'format.tbWinBy2': '净胜 2 分',
   'format.tbNoAd': '1 分决胜（平分一分定胜负）',
   'format.tbNoAdShort': '抢局1分决胜',
+  'format.tbFirstToShort': '1 分决胜',
+  'format.finalShort': '决胜盘：{fmt}',
   'format.changeEndsLabel': '换边规则',
   'format.ceStandard': '标准规则',
   'format.cePerSet': '每盘换边',
@@ -189,7 +191,7 @@ const zh = {
   'alert.decidingPoint': '决胜分（平分决胜一分）',
   'alert.gamePoint': '局点 · {name}',
   'alert.tbPoint': '抢七第 {n} 分',
-  'alert.tbPointN': '抢{n} 第 {m} 分',
+  'alert.tbPointN': '抢{target} 第 {m} 分',
   'alert.nextChangeEnds': '下一局结束后换边',
   'alert.paused': '计时已暂停',
 
@@ -230,6 +232,7 @@ const zh = {
   'stats.setScores': '各盘比分',
   'stats.setN': '第 {n} 盘',
   'stats.tb': '（抢七 {a}-{b}）',
+  'stats.tbN': '（抢{n} {a}-{b}）',
   'stats.won': '{name} 胜',
   'stats.m.points': '总得分',
   'stats.m.games': '局数',
@@ -274,6 +277,8 @@ const zh = {
   'more.modeTitle': '记分模式',
   'more.modeQuick': '快速模式（先记分后补标记）',
   'more.modeDetailed': '详细模式（每分先选细节）',
+  'more.modePureHint': '纯净模式下只记比分，不询问细节，记分模式暂不生效。',
+  'scoring.subPure': '只记比分',
   'more.extras': '辅助功能',
   'more.langLabel': '语言',
   'more.speech': '语音报分（每分结束后朗读比分）',
@@ -545,6 +550,8 @@ const en: Record<MessageKey, string> = {
   'format.tbWinBy2': 'Win by 2',
   'format.tbNoAd': '1-pt decider (sudden death)',
   'format.tbNoAdShort': 'TB 1-pt decider',
+  'format.tbFirstToShort': '1-pt decider',
+  'format.finalShort': 'Final set: {fmt}',
   'format.changeEndsLabel': 'Change of ends',
   'format.ceStandard': 'Standard',
   'format.cePerSet': 'Per set',
@@ -683,6 +690,7 @@ const en: Record<MessageKey, string> = {
   'stats.setScores': 'Set scores',
   'stats.setN': 'Set {n}',
   'stats.tb': ' (tiebreak {a}-{b})',
+  'stats.tbN': ' (tiebreak to {n} {a}-{b})',
   'stats.won': '{name} won',
   'stats.m.points': 'Total points',
   'stats.m.games': 'Games',
@@ -725,6 +733,8 @@ const en: Record<MessageKey, string> = {
   'more.modeTitle': 'Scoring mode',
   'more.modeQuick': 'Quick (score first, tag later)',
   'more.modeDetailed': 'Detailed (choose details first)',
+  'more.modePureHint': 'Pure mode only records the score and skips details, so scoring mode has no effect until Pure mode is off.',
+  'scoring.subPure': 'Score only',
   'more.extras': 'Extras',
   'more.langLabel': 'Language',
   'more.speech': 'Voice announcements (read the score after each point)',
@@ -962,14 +972,53 @@ export function modeLabel(mode: Mode): string {
   return t(mode === 'doubles' ? 'mode.doubles' : 'mode.singles')
 }
 
-/** 「3 盘 2 胜 · 占先制」 / "Best of 3 · Advantage" */
-export function formatLabel(config: Pick<MatchConfig, 'setsToWin' | 'noAd' | 'tbNoAd'>): string {
-  const bestOf = config.setsToWin * 2 - 1
-  const parts = [
-    t('format.sets', { bestOf, setsToWin: config.setsToWin }),
-    config.noAd ? t('format.noAd') : t('format.ad'),
-  ]
-  if (config.tbNoAd) parts.push(t('format.tbNoAdShort'))
+/**
+ * 记分牌顶部 / 统计页头部的赛制摘要（不含单双打，调用方自行拼接）。
+ * 例：「3 盘 2 胜 · 先胜 6 局 · 占先制 · 决胜盘：抢七」
+ *     整盘抢局：「3 盘 2 胜 · 抢11 · 1 分决胜 · 无占先」
+ * 1 分决胜、非标准换边规则也会一并显示，避免同样写「3 盘 2 胜」的赛制看起来一样。
+ */
+export function formatLabel(config: MatchConfig): string {
+  const sets = t('format.sets', { bestOf: config.setsToWin * 2 - 1, setsToWin: config.setsToWin })
+  const ad = config.noAd ? t('format.noAd') : t('format.ad')
+  const ce = changeEndsRuleOf(config)
+  const cePart =
+    ce === 'perSet'
+      ? t('format.cePerSet')
+      : ce === 'tbOnly'
+        ? t('format.ceTbOnly')
+        : ce === 'never'
+          ? t('format.ceNever')
+          : ''
+  const firstTo = tbRuleOf(config) === 'firstTo'
+
+  let parts: string[]
+  if (config.tiebreakSets === true) {
+    parts = [
+      sets,
+      t('format.tbTargetN', { n: tbTargetOf(config) }),
+      firstTo ? t('format.tbFirstToShort') : t('format.tbWinBy2'),
+      ad,
+    ]
+  } else {
+    const g = config.gamesPerSet
+    const games =
+      g === 3 || g === 4 || g === 6
+        ? t(('format.first' + g) as MessageKey)
+        : `${t('format.gamesLabel')} ${g}`
+    const fmt = config.finalSetFormat
+    const finalText =
+      fmt === 'tb5'
+        ? t('format.tb5Short')
+        : fmt === 'super_tb'
+          ? t('format.superTb')
+          : fmt === 'long'
+            ? t('format.long')
+            : t('format.tb7Short')
+    parts = [sets, games, ad, t('format.finalShort', { fmt: finalText })]
+    if (firstTo && fmt !== 'long') parts.push(t('format.tbFirstToShort'))
+  }
+  if (cePart) parts.push(cePart)
   return parts.join(' · ')
 }
 

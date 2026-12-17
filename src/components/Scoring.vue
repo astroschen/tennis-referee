@@ -478,7 +478,7 @@ function winnerName(w: 0 | 1): string {
             @click="onBigButton(0)"
           >
             <span class="big-label">{{ t('scoring.pointBtn', { name: teamName(data.players, 0, doubles) }) }}</span>
-            <span class="big-sub">{{ store.uiMode === 'quick' ? t('scoring.subQuick') : t('scoring.subDetailed') }}</span>
+            <span class="big-sub">{{ store.pureMode ? t('scoring.subPure') : store.uiMode === 'quick' ? t('scoring.subQuick') : t('scoring.subDetailed') }}</span>
           </button>
           <button
             class="big-btn"
@@ -487,7 +487,7 @@ function winnerName(w: 0 | 1): string {
             @click="onBigButton(1)"
           >
             <span class="big-label">{{ t('scoring.pointBtn', { name: teamName(data.players, 1, doubles) }) }}</span>
-            <span class="big-sub">{{ store.uiMode === 'quick' ? t('scoring.subQuick') : t('scoring.subDetailed') }}</span>
+            <span class="big-sub">{{ store.pureMode ? t('scoring.subPure') : store.uiMode === 'quick' ? t('scoring.subQuick') : t('scoring.subDetailed') }}</span>
           </button>
         </div>
 

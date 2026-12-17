@@ -253,13 +253,14 @@ function fmtTime(ts: number): string {
     <div class="card">
       <div class="card-title">{{ t('more.modeTitle') }}</div>
       <div class="seg">
-        <button :class="{ on: store.uiMode === 'quick' }" @click="store.setUiMode('quick')">
+        <button :class="{ on: store.uiMode === 'quick' }" :disabled="store.pureMode" @click="store.setUiMode('quick')">
           {{ t('more.modeQuick') }}
         </button>
-        <button :class="{ on: store.uiMode === 'detailed' }" @click="store.setUiMode('detailed')">
+        <button :class="{ on: store.uiMode === 'detailed' }" :disabled="store.pureMode" @click="store.setUiMode('detailed')">
           {{ t('more.modeDetailed') }}
         </button>
       </div>
+      <p v-if="store.pureMode" class="hint">{{ t('more.modePureHint') }}</p>
     </div>
 
     <div class="card">
@@ -281,7 +282,7 @@ function fmtTime(ts: number): string {
           @change="store.setTheme(($event.target as HTMLInputElement).checked ? 'light' : 'dark')"
         />
       </label>
-      <label class="switch-row">
+      <label v-if="!store.pureMode && store.uiMode === 'quick'" class="switch-row">
         <span>{{ t('more.autoSheet') }}</span>
         <input
           type="checkbox"

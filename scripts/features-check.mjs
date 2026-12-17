@@ -1027,6 +1027,101 @@ check('刷新后悬浮球仍收起在左边缘', (await (await page.$('.fab-btn'
 await page.evaluate(() => localStorage.removeItem('tennis-referee-fab-v1'))
 await shot('30-features-support-fab')
 
+console.log('▶ 新赛制 UI 联动：整盘抢局 / 自定义目标分 / 四档换边 / 1 分决胜')
+await page.evaluate(() => localStorage.clear())
+await page.reload({ waitUntil: 'networkidle0' })
+await sleep(500)
+if (await page.$('.letter-modal')) {
+  await page.click('.letter-actions .btn') // 稍后再说
+  await sleep(200)
+}
+check('重置后回到赛前设置第 1 步', !!(await page.$('.setup-form')))
+await clickText('1 盘决胜')
+await clickText('整盘抢局')
+const tbSetLabels = await page.evaluate(() => {
+  const labels = [...document.querySelectorAll('.setup-form .form-label')].map((e) => e.textContent.trim())
+  return {
+    gamesHidden: !labels.some((x) => x.includes('每盘局数')),
+    hasTarget: labels.some((x) => x.includes('抢局目标分')),
+  }
+})
+check('整盘抢局：隐藏「每盘局数」并显示「抢局目标分」', tbSetLabels.gamesHidden && tbSetLabels.hasTarget, JSON.stringify(tbSetLabels))
+await clickText('自定义')
+await page.evaluate(() => {
+  const btn = [...document.querySelectorAll('.custom-target button')].find((b) => b.textContent.trim() === '＋')
+  btn.click()
+})
+await sleep(150)
+check('自定义目标分可调为 6', (await textOf('.custom-target .custom-val')) === '6', await textOf('.custom-target .custom-val'))
+await page.evaluate(() => document.querySelectorAll('.setup-form .fold-toggle')[0].click())
+await sleep(200)
+const moreRulesText = await page.evaluate(() => document.querySelector('.setup-form')?.textContent ?? '')
+check('更多规则里含「1 分决胜」与「换边规则」', moreRulesText.includes('1 分决胜') && moreRulesText.includes('换边规则'))
+await clickText('1 分决胜（平分一分定胜负）')
+await clickText('不换边')
+const setupCeHintNever = await textOf('.setup-form .ce-hint')
+check('选「不换边」后显示对应动态说明', setupCeHintNever.includes('整场不换边'), setupCeHintNever)
+await clickText('下一步')
+await sleep(200)
+await clickText('下一步')
+await sleep(200)
+const tbSummary = await textOf('.format-summary-text')
+check('开赛步摘要显示抢6与 1 分决胜', tbSummary.includes('抢6') && tbSummary.includes('1 分决胜'), tbSummary)
+check('开赛步摘要不含常规盘局数', !tbSummary.includes('先胜'), tbSummary)
+await clickText('开始比赛')
+await sleep(400)
+const initialCall = await textOf('.sb-call-main')
+check('整盘抢局报分显示「抢6」', initialCall.includes('抢6'), initialCall)
+const gamesCols = await page.$$eval('.v-games', (els) => els.map((e) => e.textContent.trim()))
+check('整盘抢局时记分牌局栏显示「-」', gamesCols.every((x) => x === '-'), gamesCols.join(','))
+let sawChangeEnds = false
+const alertsSeen = []
+for (let i = 0; i < 10; i++) {
+  await recordPoint(i % 2)
+  const alertText = (await textOf('.alertbar')) ?? ''
+  alertsSeen.push(alertText)
+  if (alertText.includes('换边')) sawChangeEnds = true
+}
+check('不换边规则下前 10 分都不提示换边', !sawChangeEnds, alertsSeen.join(' | '))
+const callAt5_5 = await textOf('.sb-call-main')
+check('1 分决胜：抢6 打到 5-5 报分含「决胜分」', callAt5_5.includes('5 - 5') && callAt5_5.includes('决胜分'), callAt5_5)
+await recordPoint(0)
+await sleep(200)
+const overAlert = (await textOf('.alertbar')) ?? ''
+check('1 分决胜：5-5 后下一分直接结束比赛', overAlert.includes('比赛结束'), overAlert)
+await nav('更多')
+await sleep(300)
+const cfgCardInfo = await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.card')].find((c) => c.querySelector('.ce-seg'))
+  if (!card) return null
+  return {
+    on: [...card.querySelectorAll('.seg button.on')].map((b) => b.textContent.trim()),
+    customVal: card.querySelector('.custom-target .custom-val')?.textContent.trim() ?? null,
+    ceHint: card.querySelector('.ce-hint')?.textContent.trim() ?? '',
+  }
+})
+check(
+  '更多页赛制卡回显整盘抢局 / 自定义抢6 / 1 分决胜 / 不换边',
+  !!cfgCardInfo &&
+    cfgCardInfo.on.includes('整盘抢局') &&
+    cfgCardInfo.on.includes('自定义') &&
+    cfgCardInfo.customVal === '6' &&
+    cfgCardInfo.on.some((x) => x.includes('1 分决胜')) &&
+    cfgCardInfo.on.includes('不换边'),
+  JSON.stringify(cfgCardInfo),
+)
+check('更多页换边说明与「不换边」一致', (cfgCardInfo?.ceHint ?? '').includes('整场不换边'), cfgCardInfo?.ceHint)
+await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.card')].find((c) => c.querySelector('.ce-seg'))
+  ;[...card.querySelectorAll('.ce-seg button')].find((b) => b.textContent.trim() === '每盘换边').click()
+})
+await sleep(200)
+const hintPerSet = await page.evaluate(() => {
+  const card = [...document.querySelectorAll('.card')].find((c) => c.querySelector('.ce-seg'))
+  return card.querySelector('.ce-hint')?.textContent.trim() ?? ''
+})
+check('切换换边规则时动态说明同步变化', hintPerSet.includes('只在每盘结束后换边'), hintPerSet)
+
 await browser.close()
 console.log('\n' + '='.repeat(50))
 if (errors.length) {
