@@ -138,6 +138,9 @@ const zh = {
 
   // 语音播报
   'speech.matchOver': '比赛结束，{name}获胜',
+  'speech.game': '局结束，{name}，局分{a}比{b}',
+  'speech.set': '盘结束，{name}，{a}比{b}，盘分{sa}比{sb}',
+  'speech.tb': '{name}拿下抢局，局分{a}比{b}',
 
   // 记分页
   'scoring.clockTitle': '比赛用时（暂停时间不计入）',
@@ -602,6 +605,9 @@ const en: Record<MessageKey, string> = {
   'color.gray': 'Gray',
 
   'speech.matchOver': 'Game, set and match. {name} wins.',
+  'speech.game': 'Game, {name}. Games {a} to {b}.',
+  'speech.set': 'Set, {name}, {a} to {b}. Sets {sa} to {sb}.',
+  'speech.tb': '{name} takes the tiebreak, games {a} to {b}.',
 
   'scoring.clockTitle': 'Match time (paused time is not counted)',
   'scoring.pause': 'Pause',

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useStore, teamName } from '../store'
 import { gameLabel, scoreCallText } from '../engine'
 import { pct } from '../stats'
@@ -68,15 +68,70 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  void releaseWakeLock()
 })
 
+// 屏幕常亮：比赛进行中（未结束、未暂停）申请 Wake Lock，防止执裁时熄屏。
+// 页面切后台或比赛结束自动释放；回到前台重新申请。
+interface WakeLockSentinelLike extends EventTarget {
+  released: boolean
+  release(): Promise<void>
+}
+let wakeLock: WakeLockSentinelLike | null = null
+let wakeRejected = false // 不支持的浏览器 / 用户拒绝过就不再反复请求
+
+// 暂停状态由 store.data.pausedAt 推导（paused computed 声明在下方，这里直接读原始字段）
+async function requestWakeLock() {
+  if (wakeRejected) return
+  const active =
+    !!store.data &&
+    store.derived?.matchOver === false &&
+    store.data.pausedAt === undefined &&
+    store.page === 'scoring' &&
+    document.visibilityState === 'visible'
+  if (!active) return
+  try {
+    const wl = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<WakeLockSentinelLike> } }).wakeLock
+    if (!wl) {
+      wakeRejected = true
+      return
+    }
+    wakeLock = await wl.request('screen')
+    wakeLock?.addEventListener('released', () => (wakeLock = null))
+  } catch {
+    wakeRejected = true // NotAllowedError / NotSupportedError 等，静默降级
+  }
+}
+
+async function releaseWakeLock() {
+  try {
+    await wakeLock?.release()
+  } catch {
+    /* 已释放时忽略 */
+  }
+  wakeLock = null
+}
+
+watch(
+  [() => store.data?.log.length, d, () => store.data?.pausedAt, () => store.page],
+  () => void requestWakeLock(),
+  { immediate: true, flush: 'post' }
+)
+
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible') void requestWakeLock()
+  else void releaseWakeLock()
+}
+document.addEventListener('visibilitychange', onVisibilityChange)
+
 // 比赛用时：结束 / 暂停时停止累加，已暂停的时间不计入
+const paused = computed(() => data.value.pausedAt !== undefined)
 const elapsed = computed(() => {
   const dv = data.value
   const end = dv.finishedAt ?? dv.pausedAt ?? now.value
   return end - dv.startedAt - (dv.pausedTotal ?? 0)
 })
-const paused = computed(() => data.value.pausedAt !== undefined)
 
 function onBigButton(w: 0 | 1) {
   if (d.value.matchOver) return

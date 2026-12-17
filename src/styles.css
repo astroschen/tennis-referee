@@ -794,6 +794,8 @@ button {
   gap: 4px;
   align-items: center;
   transition: transform 0.1s, opacity 0.15s;
+  /* 快速连点记分时禁止浏览器双击缩放，不影响捏合缩放 */
+  touch-action: manipulation;
 }
 
 .big-btn:active:not(:disabled) {

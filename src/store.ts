@@ -505,11 +505,56 @@ export const useStore = defineStore('tennis-referee', () => {
     data.value = { ...cur, log, finishedAt }
     if (speechOn.value) {
       const doubles = cur.config.mode === 'doubles'
-      if (nd.matchOver && nd.matchWinner !== null) {
-        speak(t('speech.matchOver', { name: teamName(cur.players, nd.matchWinner, doubles) }), locale())
-      } else {
+      const winnerName = (w: 0 | 1) => teamName(cur.players, w, doubles)
+      // 常规报分：当前比分 + 发球方
+      const speakScoreCall = () => {
         const serverName = cur.players[nd.serverPlayerIdx]?.name ?? t('common.player')
         speak(scoreCallText(nd, cur.config.noAd, serverName, callLabels()), locale())
+      }
+      // 刚结束的局/盘的局分：setJustEnded / 抢局结束时 derive 已把当前盘局分清零，
+      // 此时从 setResults 取刚结束那盘的局分
+      const lastGames = (): [number, number] => {
+        const last = nd.setResults[nd.setResults.length - 1]
+        return last ? [last.games[0], last.games[1]] : [0, 0]
+      }
+      if (nd.matchOver && nd.matchWinner !== null) {
+        speak(t('speech.matchOver', { name: winnerName(nd.matchWinner) }), locale())
+      } else if (nd.setJustEnded && nd.setResults.length > 0) {
+        // 盘结束：模仿真实裁判「盘，姓名，6比4，盘分1比0」
+        const last = nd.setResults[nd.setResults.length - 1]
+        if (last.winner !== null) {
+          if (last.tiebreak) {
+            // 决胜盘抢局拿下的盘：报抢局比分（如「7比6」抢局里是 7 比 5）
+            speak(
+              t('speech.tb', {
+                name: winnerName(last.winner),
+                a: last.tbPoints ? last.tbPoints[0] : last.games[0],
+                b: last.tbPoints ? last.tbPoints[1] : last.games[1],
+              }),
+              locale()
+            )
+          } else {
+            speak(
+              t('speech.set', {
+                name: winnerName(last.winner),
+                a: last.games[0],
+                b: last.games[1],
+                sa: nd.setResults.filter((r) => r.winner === 0).length,
+                sb: nd.setResults.filter((r) => r.winner === 1).length,
+              }),
+              locale()
+            )
+          }
+        } else {
+          speakScoreCall()
+        }
+      } else if (nd.gameJustEnded) {
+        // 局结束：模仿真实裁判「局，姓名，3比2」（整盘抢局每局即一盘，走 setJustEnded 分支）
+        const [ga, gb] = lastGames()
+        const w = cur.log[cur.log.length - 1].winner
+        speak(t('speech.game', { name: winnerName(w), a: ga, b: gb }), locale())
+      } else {
+        speakScoreCall()
       }
     }
   }

@@ -31,3 +31,5 @@ logs
 CLAUDE.md
 AGENTS.md
 .omc
+# 测试截图（由 scripts/*-check.mjs 生成，不入库）
+screenshots/
